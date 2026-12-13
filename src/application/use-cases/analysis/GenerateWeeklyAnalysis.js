@@ -26,6 +26,7 @@ const PositionChangeCalculator = require('../../../domain/services/PositionChang
 const MacroChangeCalculator = require('../../../domain/services/MacroChangeCalculator');
 const SustainedTriggerEvaluator = require('../../../domain/services/SustainedTriggerEvaluator');
 const PendingOrderTracker = require('../../../domain/services/PendingOrderTracker');
+const AmendmentConsistencyChecker = require('../../../domain/services/AmendmentConsistencyChecker');
 const DuplicateHoldingsDetector = require('../../../domain/services/DuplicateHoldingsDetector');
 const AllocationDriftCalculator = require('../../../domain/services/AllocationDriftCalculator');
 const { buildSystemPrompt } = require('./prompts/guardrails');
@@ -465,6 +466,13 @@ class GenerateWeeklyAnalysis extends UseCase {
         throw err;
       }
 
+      // 6b. Amendment consistency: a narrative that mentions an amendment with
+      //     no structured amendment, or an outOfRule order without its
+      //     amendment, is logged and re-run once (framework v3.3 §9).
+      llmResult = await this._ensureAmendmentConsistency(llmResult, {
+        targetDate, systemPrompt, userMessage, model, maxInputTokens, maxOutputTokens,
+      });
+
       // 7. Build domain entities from the structured result. Telemetry folds in
       //    the IMF classify call's usage (Feature 006, FR-022).
       let analysis;
@@ -504,7 +512,7 @@ class GenerateWeeklyAnalysis extends UseCase {
           // Feature 010: LLM-emitted sections (null when the model omitted them).
           watchlist: llmResult.watchlist || null,
           weekOverWeek: llmResult.weekOverWeek || null,
-          frameworkAmendments: llmResult.frameworkAmendments || null,
+          amendments: Array.isArray(llmResult.amendments) ? llmResult.amendments : [],
           tokensIn: llmResult.usage.inputTokens + macroUsage.inputTokens,
           tokensOut: llmResult.usage.outputTokens + macroUsage.outputTokens,
           costUsd: Number((llmResult.usage.costUsd + macroUsage.costUsd).toFixed(4)),
@@ -535,6 +543,8 @@ class GenerateWeeklyAnalysis extends UseCase {
           rationale: o.rationale,
           conviction: o.conviction,
           ageWeeks: ageByKey.get(PendingOrderTracker.keyOf(o)) || 0,
+          outOfRule: o.outOfRule === true,
+          ruleRef: o.ruleRef || null,
         }));
       } catch (buildErr) {
         // The paid LLM call already happened: persist a failed row carrying its
@@ -700,6 +710,63 @@ class GenerateWeeklyAnalysis extends UseCase {
       logger.warn('Could not load prior orders; treating as no pending orders', { errorType: err && err.name });
       return [];
     }
+  }
+
+  /**
+   * Check the LLM result with AmendmentConsistencyChecker. On a problem, log a
+   * warning and re-run the model once, telling it what was inconsistent. The
+   * retry's result is used (its usage is added to the first call's); if the
+   * retry itself fails, the first result is kept. A second inconsistency is
+   * logged and saved as is — never a third call.
+   * @private
+   */
+  async _ensureAmendmentConsistency(llmResult, { targetDate, systemPrompt, userMessage, model, maxInputTokens, maxOutputTokens }) {
+    const first = AmendmentConsistencyChecker.check(llmResult);
+    if (first.ok) return llmResult;
+    logger.warn('GenerateWeeklyAnalysis: amendment consistency check failed; re-running once', {
+      date: targetDate,
+      problems: first.problems.map((p) => p.code),
+    });
+    let retry;
+    try {
+      retry = await this._llmClient.submitAnalysis({
+        systemPrompt,
+        userMessage: [
+          userMessage,
+          '',
+          '## consistencyRetry',
+          'Your previous submission was inconsistent and has been discarded. Submit the full analysis again, fixing these problems: every amendment the narrative mentions must be in `amendments`, and every order with `outOfRule: true` needs a `ruleRef` and an amendment whose `rule` names it.',
+          ...first.problems.map((p) => `- ${p.message}`),
+        ].join('\n'),
+        toolSchema: this._toolSchema,
+        model,
+        maxInputTokens,
+        maxOutputTokens,
+      });
+    } catch (err) {
+      logger.warn('GenerateWeeklyAnalysis: consistency re-run failed; keeping the first result', {
+        date: targetDate,
+        errorType: err && err.name,
+      });
+      return llmResult;
+    }
+    const second = AmendmentConsistencyChecker.check(retry);
+    if (!second.ok) {
+      logger.warn('GenerateWeeklyAnalysis: amendment consistency still failing after re-run; saving as is', {
+        date: targetDate,
+        problems: second.problems.map((p) => p.code),
+      });
+    }
+    const u1 = llmResult.usage || {};
+    const u2 = retry.usage || {};
+    return {
+      ...retry,
+      usage: {
+        inputTokens: (u1.inputTokens || 0) + (u2.inputTokens || 0),
+        outputTokens: (u1.outputTokens || 0) + (u2.outputTokens || 0),
+        costUsd: Number(((u1.costUsd || 0) + (u2.costUsd || 0)).toFixed(4)),
+      },
+    };
   }
 
   /**
@@ -945,14 +1012,16 @@ class GenerateWeeklyAnalysis extends UseCase {
       parts.push(
         '',
         '## sustainedTriggers',
-        'Code-computed duration of each "sustained" framework trigger, ending at the current reading. Report a trigger FIRED only when `durationMet` is true. Do not estimate duration yourself. If `includesUnknown` is true, say part of the span rests on weeks with unavailable data; if `historyLimited` is true, say the count is a lower bound.',
+        'Code-computed duration of each "sustained" framework trigger, ending at the current reading (the BCRA row is a code-computed 30-day change on gross reserves instead). Report a trigger FIRED only when `durationMet` is true. `direction30d` on riesgoPais selects the widening or tightening branch of the > 800 bp rule. Do not estimate duration yourself. If `includesUnknown` is true, say part of the span rests on weeks with unavailable data; if `historyLimited` is true, say the count is a lower bound.',
         '```json',
         JSON.stringify(sustainedTriggers.map((t) => {
           const row = {
             key: t.key,
             current: t.currentValue,
             asOf: t.currentAsOf,
-            condition: `${t.comparator} ${t.threshold} ${t.unit}${t.key === 'bcraReserves' ? ' (net)' : ''} for ${t.requiredDays}d`,
+            condition: t.key === 'bcraReserves'
+              ? `gross reserves change over ${t.requiredDays}d ${t.comparator} ${t.threshold} ${t.unit}`
+              : `${t.comparator} ${t.threshold} ${t.unit} for ${t.requiredDays}d`,
             status: t.status,
             heldDays: t.heldDays,
           };
@@ -960,6 +1029,12 @@ class GenerateWeeklyAnalysis extends UseCase {
           row.durationMet = t.durationMet;
           row.includesUnknown = t.includesUnknown;
           row.historyLimited = t.historyLimited;
+          if (t.referenceValue !== null && t.referenceValue !== undefined) {
+            row.reading30dEarlier = { value: t.referenceValue, asOf: t.referenceAsOf };
+            row.change30d = t.changeValue;
+            // Framework v3.3 §5: the EMBI+ > 800 trigger branches on this.
+            if (t.key === 'riesgoPais') row.direction30d = t.changeValue > 0 ? 'widening' : 'tightening';
+          }
           if (t.note) row.note = t.note;
           return row;
         })),

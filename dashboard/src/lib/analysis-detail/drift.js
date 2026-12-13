@@ -101,8 +101,10 @@ export function renderAmendments(rows) {
   if (!Array.isArray(rows) || rows.length === 0) return;
   document.getElementById('amendments-tbody').innerHTML = rows.map((a) => `
     <tr class="border-t border-[var(--color-border)]">
-      <td class="px-4 py-2 align-top" data-label="Proposal">${escapeHtml(a.proposal)}</td>
-      <td class="px-4 py-2 align-top text-[var(--color-text-primary)]" data-label="Rationale">${escapeHtml(a.rationale)}</td>
+      <td class="px-4 py-2 align-top" data-label="Rule">${escapeHtml(a.rule || '')}</td>
+      <td class="px-4 py-2 align-top" data-label="Change">${escapeHtml(a.change || a.proposal || '')}</td>
+      <td class="px-4 py-2 align-top text-[var(--color-text-primary)]" data-label="Rationale">${escapeHtml(a.rationale || '')}</td>
+      <td class="px-4 py-2 align-top" data-label="Evidence">${escapeHtml(a.evidence || '')}</td>
     </tr>`).join('');
   show(document.getElementById('amendments-section'));
 }

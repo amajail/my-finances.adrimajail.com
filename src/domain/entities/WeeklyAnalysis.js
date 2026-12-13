@@ -95,7 +95,11 @@ class WeeklyAnalysis {
     // LLM-emitted (judgment):
     this._watchlist = Array.isArray(data.watchlist) ? data.watchlist : null;
     this._weekOverWeek = Array.isArray(data.weekOverWeek) ? data.weekOverWeek : null;
+    // Legacy (pre-structured-amendments rows): { proposal, rationale }.
     this._frameworkAmendments = Array.isArray(data.frameworkAmendments) ? data.frameworkAmendments : null;
+    // Structured FRAMEWORK AMENDMENTS: { rule, change, rationale, evidence }.
+    // null on rows written before the field existed; [] = run returned none.
+    this._amendments = Array.isArray(data.amendments) ? data.amendments : null;
 
     // Feature 012: deterministic macro week-over-week comparison. OPTIONAL —
     // null on the first run (no prior panel to diff) and on pre-feature rows.
@@ -136,6 +140,7 @@ class WeeklyAnalysis {
     if (this._watchlist) Object.freeze(this._watchlist);
     if (this._weekOverWeek) Object.freeze(this._weekOverWeek);
     if (this._frameworkAmendments) Object.freeze(this._frameworkAmendments);
+    if (this._amendments) Object.freeze(this._amendments);
     if (this._macroChanges) Object.freeze(this._macroChanges);
     Object.freeze(this._administrativePositions);
     if (this._duplications) Object.freeze(this._duplications);
@@ -226,6 +231,7 @@ class WeeklyAnalysis {
       watchlist: this._watchlist,
       weekOverWeek: this._weekOverWeek,
       frameworkAmendments: this._frameworkAmendments,
+      amendments: this._amendments,
       // Feature 012: same "present → array of objects, else reject" rule.
       macroChanges: this._macroChanges,
       // Feature 013: administrative positions — same rule ([] is fine).
@@ -296,6 +302,28 @@ class WeeklyAnalysis {
   get watchlist() { return this._watchlist; }
   get weekOverWeek() { return this._weekOverWeek; }
   get frameworkAmendments() { return this._frameworkAmendments; }
+  get amendments() { return this._amendments; }
+
+  /**
+   * Amendments in the structured shape for readers (MCP, API). Rows saved
+   * before the structured field map their legacy { proposal, rationale } list
+   * to { rule: null, change, rationale, evidence: null }. [] when none.
+   * @param {{amendments?: Array|null, frameworkAmendments?: Array|null}} analysis
+   * @returns {Array<{rule:string|null, change:string, rationale:string, evidence:string|null}>}
+   */
+  static amendmentsForDisplay(analysis) {
+    const a = analysis || {};
+    if (Array.isArray(a.amendments)) return a.amendments;
+    if (Array.isArray(a.frameworkAmendments)) {
+      return a.frameworkAmendments.map((x) => ({
+        rule: null,
+        change: x.proposal,
+        rationale: x.rationale,
+        evidence: null,
+      }));
+    }
+    return [];
+  }
   get macroChanges() { return this._macroChanges; }
   get administrativePositions() { return this._administrativePositions; }
   get duplications() { return this._duplications; }
@@ -341,6 +369,7 @@ class WeeklyAnalysis {
       watchlist: this._watchlist,
       weekOverWeek: this._weekOverWeek,
       frameworkAmendments: this._frameworkAmendments,
+      amendments: this._amendments,
       macroChanges: this._macroChanges,
       administrativePositions: this._administrativePositions,
       duplications: this._duplications,

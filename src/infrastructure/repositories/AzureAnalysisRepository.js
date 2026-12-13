@@ -283,6 +283,11 @@ class AzureAnalysisRepository extends AzureTableRepository {
     if (wa.frameworkAmendments !== null && wa.frameworkAmendments !== undefined) {
       entity.frameworkAmendmentsJson = JSON.stringify(wa.frameworkAmendments);
     }
+    // Structured FRAMEWORK AMENDMENTS get their own column. [] is written too,
+    // so "the run returned none" stays distinguishable from "pre-feature row".
+    if (Array.isArray(wa.amendments)) {
+      entity.amendmentsJson = JSON.stringify(wa.amendments);
+    }
     // Feature 012: deterministic macro week-over-week comparison. Only written
     // when non-null; a re-run upserts with 'Replace', so a comparison present
     // last week but null this week is dropped (FR-012).
@@ -350,6 +355,8 @@ class AzureAnalysisRepository extends AzureTableRepository {
     const watchlist = this._parseJsonColumn(entity.watchlistJson, entity.rowKey, 'watchlistJson', null);
     const weekOverWeek = this._parseJsonColumn(entity.weekOverWeekJson, entity.rowKey, 'weekOverWeekJson', null);
     const frameworkAmendments = this._parseJsonColumn(entity.frameworkAmendmentsJson, entity.rowKey, 'frameworkAmendmentsJson', null);
+    // Structured amendments (absent on pre-feature rows → null).
+    const amendments = this._parseJsonColumn(entity.amendmentsJson, entity.rowKey, 'amendmentsJson', null);
     // Feature 012: macro week-over-week comparison (absent on pre-feature rows → null).
     const macroChanges = this._parseJsonColumn(entity.macroChangesJson, entity.rowKey, 'macroChangesJson', null);
     // Feature 013: administrative positions (absent on pre-feature rows / no stubs → []).
@@ -393,6 +400,7 @@ class AzureAnalysisRepository extends AzureTableRepository {
       watchlist,
       weekOverWeek,
       frameworkAmendments,
+      amendments,
       // Feature 012:
       macroChanges,
       // Feature 013:
@@ -446,6 +454,11 @@ class AzureAnalysisRepository extends AzureTableRepository {
     if (order.executionPrice != null) entity.executionPrice = order.executionPrice;
     // Feature 020: carry-over age (only when > 0, to keep new rows clean).
     if (order.ageWeeks > 0) entity.ageWeeks = order.ageWeeks;
+    // Out-of-rule flag (only when true, to keep new rows clean).
+    if (order.outOfRule) {
+      entity.outOfRule = true;
+      if (order.ruleRef) entity.ruleRef = order.ruleRef;
+    }
     return entity;
   }
 
@@ -467,6 +480,9 @@ class AzureAnalysisRepository extends AzureTableRepository {
       executionPrice: typeof entity.executionPrice === 'number' ? entity.executionPrice : null,
       // Feature 020: absent on pre-feature rows → 0.
       ageWeeks: typeof entity.ageWeeks === 'number' ? entity.ageWeeks : 0,
+      // Absent on pre-feature rows → false/null.
+      outOfRule: entity.outOfRule === true,
+      ruleRef: entity.ruleRef || null,
     });
   }
 }

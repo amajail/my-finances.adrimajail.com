@@ -14,6 +14,7 @@ const validInput = {
   summary: 'A perfectly reasonable executive summary paragraph, long enough.',
   markdownBody: longBody,
   orders: [],
+  amendments: [],
 };
 
 function response({ content, stopReason = 'tool_use', usage = { input_tokens: 1000, output_tokens: 500 } }) {
@@ -124,5 +125,50 @@ describe('AnthropicLLMClient.submitAnalysis (retry policy)', () => {
     const { client, create } = clientWith(new Error('network blew up'));
     await expect(client.submitAnalysis(baseInput())).rejects.toBeInstanceOf(LLMRequestError);
     expect(create).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AnthropicLLMClient.submitAnalysis (structured amendments parser)', () => {
+  const amendment = {
+    rule: '§5 EMBI+ > 800 bp/30d',
+    change: 'Trim only issues over the single-issue soft cap when the spread is tightening.',
+    rationale: 'A 30% trim into a tightening spread sells the recovery.',
+    evidence: 'Spread 923 bp vs 960 bp 30 days earlier.',
+  };
+  const outOfRuleOrder = {
+    broker: 'galicia', symbol: 'SYMBOL', side: 'sell', quantity: 100,
+    rationale: 'Trim the issue over its soft cap instead of the full 30% sovereign trim.',
+    conviction: 'medium', outOfRule: true, ruleRef: '§5 EMBI+ > 800 bp/30d',
+  };
+  const withInput = (input) => response({ content: [{ type: 'tool_use', name: 'submit_analysis', input }] });
+
+  it('returns amendments and the outOfRule/ruleRef order fields as structured output', async () => {
+    const { client } = clientWith(withInput({ ...validInput, orders: [outOfRuleOrder], amendments: [amendment] }));
+    const result = await client.submitAnalysis(baseInput());
+
+    expect(result.amendments).toEqual([amendment]);
+    expect(result.orders[0]).toMatchObject({ outOfRule: true, ruleRef: '§5 EMBI+ > 800 bp/30d' });
+    expect(result).not.toHaveProperty('frameworkAmendments');
+  });
+
+  it('rejects a payload without the required amendments field (retries once, then fails)', async () => {
+    const { amendments, ...noAmendments } = validInput; // eslint-disable-line no-unused-vars
+    const { client, create } = clientWith(withInput(noAmendments), withInput(noAmendments));
+    await expect(client.submitAnalysis(baseInput())).rejects.toThrow('$.amendments: required');
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects an order without outOfRule', async () => {
+    const { outOfRule, ...order } = outOfRuleOrder; // eslint-disable-line no-unused-vars
+    const bad = withInput({ ...validInput, orders: [order] });
+    const { client } = clientWith(bad, bad);
+    await expect(client.submitAnalysis(baseInput())).rejects.toThrow('outOfRule: required');
+  });
+
+  it('rejects an amendment missing evidence', async () => {
+    const { evidence, ...partial } = amendment; // eslint-disable-line no-unused-vars
+    const bad = withInput({ ...validInput, amendments: [partial] });
+    const { client } = clientWith(bad, bad);
+    await expect(client.submitAnalysis(baseInput())).rejects.toThrow('evidence: required');
   });
 });

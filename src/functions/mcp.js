@@ -22,6 +22,7 @@
 const { app } = require('@azure/functions');
 const container = require('./../application/di/container');
 const logger = require('../shared/logging');
+const WeeklyAnalysis = require('../domain/entities/WeeklyAnalysis');
 
 /**
  * Wrap a tool handler so args are normalized and errors become a JSON `{ error }`
@@ -178,7 +179,7 @@ app.mcpTool('mcpListWeeklyAnalyses', {
 app.mcpTool('mcpGetWeeklyAnalysis', {
   toolName: 'get_weekly_analysis',
   description:
-    'Get the full detail of one weekly AI portfolio analysis by date (YYYY-MM-DD), including the summary, narrative body, token/cost usage (tokensIn, tokensOut, costUsd), and recommended orders with their execution status and age in weeks (ageWeeks), plus sustainedTriggers (code-computed days each "sustained 30d" macro trigger has held, with durationMet), plus confirmationItems: orders pending too long or probably filled that need the owner to record an outcome (resolve via set_order_execution_status on the item\'s lastDate/lastIndex; use skipped with a note such as "still wanted" to keep one).',
+    'Get the full detail of one weekly AI portfolio analysis by date (YYYY-MM-DD), including the summary, narrative body, token/cost usage (tokensIn, tokensOut, costUsd), and recommended orders with their execution status and age in weeks (ageWeeks), plus sustainedTriggers (code-computed days each "sustained 30d" macro trigger has held, with durationMet), plus amendments (structured FRAMEWORK AMENDMENTS: rule, change, rationale, evidence; orders that depart from a rule carry outOfRule/ruleRef), plus confirmationItems: orders pending too long or probably filled that need the owner to record an outcome (resolve via set_order_execution_status on the item\'s lastDate/lastIndex; use skipped with a note such as "still wanted" to keep one).',
   toolProperties: [
     {
       propertyName: 'date',
@@ -223,7 +224,12 @@ app.mcpTool('mcpGetWeeklyAnalysis', {
         executionPrice: o.executionPrice != null ? o.executionPrice : null,
         // Feature 020: prior consecutive weeks pending when issued (0 = new).
         ageWeeks: o.ageWeeks || 0,
+        outOfRule: o.outOfRule === true,
+        ruleRef: o.ruleRef || null,
       }));
+      // Structured FRAMEWORK AMENDMENTS ([] when none). Rows saved before the
+      // structured field fall back to the legacy { proposal, rationale } list.
+      body.amendments = WeeklyAnalysis.amendmentsForDisplay(analysis);
       // Feature 020: orders awaiting owner confirmation ([] when none).
       body.confirmationItems = analysis.confirmationItems || [];
     } else {

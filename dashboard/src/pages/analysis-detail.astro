@@ -211,8 +211,10 @@ import Layout from '../layouts/Layout.astro';
     <table class="w-full text-sm table-stack">
       <thead class="bg-[var(--color-surface-2)]">
         <tr class="text-xs uppercase text-[var(--color-muted)]">
-          <th class="text-left px-4 py-2">Proposal</th>
+          <th class="text-left px-4 py-2">Rule</th>
+          <th class="text-left px-4 py-2">Change</th>
           <th class="text-left px-4 py-2">Rationale</th>
+          <th class="text-left px-4 py-2">Evidence</th>
         </tr>
       </thead>
       <tbody id="amendments-tbody"></tbody>
@@ -358,7 +360,7 @@ import Layout from '../layouts/Layout.astro';
         renderCaps(detail.concentrationCaps);
         renderWatchlist(detail.watchlist);
         renderWeekOverWeek(detail.weekOverWeek);
-        renderAmendments(detail.frameworkAmendments);
+        renderAmendments(detail.amendments || detail.frameworkAmendments);
 
         if (detail.status === 'failed') {
           document.getElementById('failed-reason').textContent = detail.errorMessage || 'No reason recorded.';

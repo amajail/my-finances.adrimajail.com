@@ -62,6 +62,34 @@ describe('AzureAnalysisRepository feature-010 mapping', () => {
     expect(repo._analysisFromEntity(second).driftByBucket).toBeNull();
   });
 
+  it('writes structured amendments to their own column, [] included, and reads them back', () => {
+    const amendments = [{ rule: '§5 BCRA', change: 'Use gross reserves', rationale: 'net not injectable', evidence: 'basis gross' }];
+    const entity = repo._analysisToEntity(base({ amendments }));
+    expect(JSON.parse(entity.amendmentsJson)).toEqual(amendments);
+    expect(repo._analysisFromEntity(entity).amendments).toEqual(amendments);
+
+    const none = repo._analysisToEntity(base({ amendments: [] }));
+    expect(none.amendmentsJson).toBe('[]');
+    expect(repo._analysisFromEntity(none).amendments).toEqual([]);
+
+    expect(repo._analysisFromEntity(repo._analysisToEntity(base())).amendments).toBeNull();
+  });
+
+  it('round-trips outOfRule/ruleRef on orders and defaults them on old rows', () => {
+    const SuggestedOrder = require('../../../../src/domain/entities/SuggestedOrder');
+    const order = new SuggestedOrder({
+      analysisDate: '2026-12-12', index: 0, broker: 'iol', symbol: 'SYMBOL', side: 'buy', quantity: 1,
+      rationale: 'A rationale long enough to validate.', conviction: 'low', outOfRule: true, ruleRef: '§6 T-bill',
+    });
+    const entity = repo._orderToEntity(order);
+    expect(entity).toMatchObject({ outOfRule: true, ruleRef: '§6 T-bill' });
+    expect(repo._orderFromEntity(entity)).toMatchObject({ outOfRule: true, ruleRef: '§6 T-bill' });
+
+    const plain = repo._orderToEntity(new SuggestedOrder({ ...order.toJSON(), outOfRule: false, ruleRef: null }));
+    expect(plain.outOfRule).toBeUndefined();
+    expect(repo._orderFromEntity(plain)).toMatchObject({ outOfRule: false, ruleRef: null });
+  });
+
   it('tolerates malformed JSON in a column (→ null, no throw)', () => {
     const back = repo._analysisFromEntity({
       partitionKey: 'weekly', rowKey: '2026-06-05', status: 'completed',

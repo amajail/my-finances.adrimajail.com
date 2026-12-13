@@ -11,6 +11,7 @@ const validInput = {
   summary: 'A perfectly reasonable executive summary paragraph, long enough.',
   markdownBody: 'B'.repeat(240),
   orders: [],
+  amendments: [],
 };
 const toolResponse = (usage, extra = {}) => ({
   content: [{ type: 'tool_use', name: 'submit_analysis', input: validInput }],

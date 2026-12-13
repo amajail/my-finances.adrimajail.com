@@ -4,7 +4,7 @@
   "description": "Submit the structured result of the weekly portfolio rebalance analysis. The summary and markdownBody are the human-readable narrative; orders is the machine-actionable list of buy/sell suggestions. All fields are required.",
   "input_schema": {
     "type": "object",
-    "required": ["summary", "markdownBody", "orders"],
+    "required": ["summary", "markdownBody", "orders", "amendments"],
     "additionalProperties": false,
     "properties": {
       "summary": {
@@ -16,7 +16,7 @@
       "markdownBody": {
         "type": "string",
         "minLength": 200,
-        "description": "Narrative report in markdown, containing exactly the output sections the instructions define, in the order they define them, and nothing else. Report by exception: interpret, do not restate figures the structured tables and fields already carry. Renders on the dashboard detail page."
+        "description": "Narrative report in markdown, containing exactly the output sections the instructions define, in the order they define them, and nothing else. Report by exception: interpret, do not restate figures the structured tables and fields already carry. Renders on the dashboard detail page. If the narrative proposes or refers to a framework amendment, that amendment must also be returned in `amendments`."
       },
       "orders": {
         "type": "array",
@@ -25,7 +25,7 @@
         "description": "Structured list of suggested buy/sell orders. Empty array is valid when the analysis concludes no action is warranted.",
         "items": {
           "type": "object",
-          "required": ["broker", "symbol", "side", "quantity", "rationale", "conviction"],
+          "required": ["broker", "symbol", "side", "quantity", "rationale", "conviction", "outOfRule"],
           "additionalProperties": false,
           "properties": {
             "broker": {
@@ -59,6 +59,16 @@
               "type": "string",
               "enum": ["low", "medium", "high"],
               "description": "Self-rated confidence in the suggestion. 'high' is required to propose >25% portfolio rotation in a single week."
+            },
+            "outOfRule": {
+              "type": "boolean",
+              "description": "true when the order departs from a current framework rule. An out-of-rule order must set ruleRef and come with an entry in `amendments` whose `rule` names the same ruleRef."
+            },
+            "ruleRef": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Required when outOfRule is true: the framework section and rule the order departs from (e.g. '§5 EMBI+ > 800 bp/30d')."
             }
           }
         }
@@ -94,17 +104,20 @@
           }
         }
       },
-      "frameworkAmendments": {
+      "amendments": {
         "type": "array",
+        "minItems": 0,
         "maxItems": 25,
-        "description": "Feature 010: suggested changes to the strategic framework, if any. OMIT if none. These are suggestions for the owner to consider — they are not applied automatically.",
+        "description": "FRAMEWORK AMENDMENTS: suggested changes to the strategic framework. Always present; [] only when there are none. Every amendment the narrative mentions, and one for every outOfRule order, must be here. Suggestions for the owner — never applied automatically.",
         "items": {
           "type": "object",
-          "required": ["proposal", "rationale"],
+          "required": ["rule", "change", "rationale", "evidence"],
           "additionalProperties": false,
           "properties": {
-            "proposal": { "type": "string", "minLength": 5, "maxLength": 500 },
-            "rationale": { "type": "string", "minLength": 5, "maxLength": 800 }
+            "rule": { "type": "string", "minLength": 2, "maxLength": 120, "description": "The framework section/rule to change. For an outOfRule order, use that order's ruleRef." },
+            "change": { "type": "string", "minLength": 5, "maxLength": 500, "description": "The proposed new wording or value." },
+            "rationale": { "type": "string", "minLength": 5, "maxLength": 800, "description": "Why the change is warranted." },
+            "evidence": { "type": "string", "minLength": 5, "maxLength": 800, "description": "The observed data from this run that supports it." }
           }
         }
       }

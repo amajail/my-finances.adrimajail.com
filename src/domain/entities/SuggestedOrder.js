@@ -26,6 +26,7 @@ const EXECUTION_STATUSES = ['pending', 'executed', 'partial', 'skipped'];
 const NOTE_MAX = 500;
 // Feature 020: prior consecutive weeks an order was already pending when re-issued.
 const MAX_AGE_WEEKS = 8;
+const RULE_REF_MAX = 80;
 
 class SuggestedOrder {
   /**
@@ -67,6 +68,13 @@ class SuggestedOrder {
     this._ageWeeks = data.ageWeeks !== undefined && data.ageWeeks !== null
       ? Number(data.ageWeeks)
       : 0;
+    // Framework v3.3: the order departs from a current rule. ruleRef names it.
+    // A missing ruleRef is not rejected here (the paid run must not fail on
+    // it); AmendmentConsistencyChecker flags it instead.
+    this._outOfRule = data.outOfRule === true;
+    this._ruleRef = data.ruleRef !== undefined && data.ruleRef !== null && String(data.ruleRef).trim()
+      ? String(data.ruleRef).trim()
+      : null;
 
     this._validate();
     Object.freeze(this);
@@ -113,6 +121,10 @@ class SuggestedOrder {
       errors.push(`ageWeeks must be an integer between 0 and ${MAX_AGE_WEEKS} inclusive`);
     }
 
+    if (this._ruleRef !== null && this._ruleRef.length > RULE_REF_MAX) {
+      errors.push(`ruleRef must be at most ${RULE_REF_MAX} characters`);
+    }
+
     if (errors.length > 0) {
       throw new ValidationError(
         errors.join('; '),
@@ -134,6 +146,8 @@ class SuggestedOrder {
   get executionUpdatedAt() { return this._executionUpdatedAt; }
   get executionPrice() { return this._executionPrice; }
   get ageWeeks() { return this._ageWeeks; }
+  get outOfRule() { return this._outOfRule; }
+  get ruleRef() { return this._ruleRef; }
   isMarked() { return this._executionStatus !== 'pending'; }
 
   /**
@@ -161,6 +175,8 @@ class SuggestedOrder {
       executionUpdatedAt: this._executionUpdatedAt,
       executionPrice: this._executionPrice,
       ageWeeks: this._ageWeeks,
+      outOfRule: this._outOfRule,
+      ruleRef: this._ruleRef,
     };
   }
 
