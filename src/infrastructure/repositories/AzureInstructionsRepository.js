@@ -77,7 +77,7 @@ class AzureInstructionsRepository extends AzureTableRepository {
   }
 
   /**
-   * @returns {Promise<{ content: string, historyRowKey: string|null, updatedAt: string|null }|null>}
+   * @returns {Promise<{ content: string, historyRowKey: string|null, updatedAt: string|null, frameworkVersion: string|null, frameworkSha256: string|null }|null>}
    */
   async getActive() {
     await this._ensureInitialized();
@@ -92,6 +92,8 @@ class AzureInstructionsRepository extends AzureTableRepository {
       content: getChunked(entity, 'value'),
       historyRowKey: entity.historyRowKey || null,
       updatedAt: entity.updatedAt || null,
+      frameworkVersion: entity.frameworkVersion || null,
+      frameworkSha256: entity.frameworkSha256 || null,
     };
   }
 
@@ -104,9 +106,12 @@ class AzureInstructionsRepository extends AzureTableRepository {
    * @param {string|null} [input.changeNote]
    * @param {'edit'|'restore'} input.source
    * @param {string|null} [input.restoreOfRowKey]
+   * @param {{ version: string, sha256: string }|null} [input.framework] - Stamp for
+   *   framework-managed saves. Always written (empty string when absent) so a
+   *   Merge upsert never leaves a stale stamp on the settings row.
    * @returns {Promise<InstructionsHistoryEntry>}
    */
-  async saveActive({ content, changeNote = null, source, restoreOfRowKey = null }) {
+  async saveActive({ content, changeNote = null, source, restoreOfRowKey = null, framework = null }) {
     await this._ensureInitialized();
 
     const now = Date.now();
@@ -120,7 +125,13 @@ class AzureInstructionsRepository extends AzureTableRepository {
       changeNote,
       source,
       restoreOfRowKey: source === 'restore' ? restoreOfRowKey : null,
+      frameworkVersion: framework ? framework.version : null,
+      frameworkSha256: framework ? framework.sha256 : null,
     });
+    const stamp = {
+      frameworkVersion: entry.frameworkVersion || '',
+      frameworkSha256: entry.frameworkSha256 || '',
+    };
 
     // 1) Write the history row first. `content` is chunked across properties to
     //    stay under Azure's 64 KB per-property cap.
@@ -129,6 +140,7 @@ class AzureInstructionsRepository extends AzureTableRepository {
       rowKey: entry.id,
       timestamp: entry.timestamp,
       source: entry.source,
+      ...stamp,
     };
     setChunked(historyEntity, 'content', entry.content);
     if (entry.changeNote !== null) {
@@ -152,6 +164,7 @@ class AzureInstructionsRepository extends AzureTableRepository {
       rowKey: SETTINGS_ROWKEY,
       historyRowKey: entry.id,
       updatedAt: entry.timestamp,
+      ...stamp,
     };
     setChunked(settingsEntity, 'value', entry.content);
     await this._run(
@@ -183,6 +196,8 @@ class AzureInstructionsRepository extends AzureTableRepository {
           changeNote: entity.changeNote || null,
           source: entity.source || 'edit',
           restoreOfRowKey: entity.restoreOfRowKey || null,
+          frameworkVersion: entity.frameworkVersion || null,
+          frameworkSha256: entity.frameworkSha256 || null,
           contentBytes: Buffer.byteLength(getChunked(entity, 'content'), 'utf8'),
         });
         if (out.length >= safeLimit) {
@@ -213,6 +228,8 @@ class AzureInstructionsRepository extends AzureTableRepository {
       changeNote: entity.changeNote || null,
       source: entity.source || 'edit',
       restoreOfRowKey: entity.restoreOfRowKey || null,
+      frameworkVersion: entity.frameworkVersion || null,
+      frameworkSha256: entity.frameworkSha256 || null,
     });
   }
 }

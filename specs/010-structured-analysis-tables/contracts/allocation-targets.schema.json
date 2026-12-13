@@ -45,6 +45,16 @@
         }
       }
     },
+    "framework": {
+      "type": "object",
+      "description": "Stamp written by SaveFramework when the row is derived from the framework document's ```json targets block. Never authored by hand: the block itself must not contain it.",
+      "required": ["version", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "version": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
     "concentrationCaps": {
       "type": "array",
       "items": {

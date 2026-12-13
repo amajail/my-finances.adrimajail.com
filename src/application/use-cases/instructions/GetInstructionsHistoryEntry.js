@@ -46,6 +46,8 @@ class GetInstructionsHistoryEntry extends UseCase {
       source: entry.source,
       restoreOfRowKey: entry.restoreOfRowKey,
       content: entry.content,
+      frameworkVersion: entry.frameworkVersion ?? null,
+      frameworkSha256: entry.frameworkSha256 ?? null,
     };
   }
 }

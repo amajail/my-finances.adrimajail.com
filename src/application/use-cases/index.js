@@ -40,6 +40,9 @@ const {
   ListInstructionsHistory,
   GetInstructionsHistoryEntry,
   RestoreInstructionsVersion,
+  SaveFramework,
+  GetFramework,
+  DiffFrameworkVersions,
 } = require('./instructions');
 
 module.exports = {
@@ -67,5 +70,8 @@ module.exports = {
   ListInstructionsHistory,
   GetInstructionsHistoryEntry,
   RestoreInstructionsVersion,
+  SaveFramework,
+  GetFramework,
+  DiffFrameworkVersions,
   ListAuditEntries
 };

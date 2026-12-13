@@ -60,6 +60,19 @@ describe('AzureInstructionsRepository (chunked storage)', () => {
     expect((await repo.getHistoryEntry(entry.id)).content).toBe(content);
   });
 
+  it('stamps framework version + sha on history and active rows, and clears it on unstamped saves', async () => {
+    const framework = { version: '3.3.1', sha256: 'a'.repeat(64) };
+    const entry = await repo.saveActive({ content: '# Doc v3.3.1', source: 'edit', framework });
+
+    expect(await repo.getActive()).toMatchObject({ frameworkVersion: '3.3.1', frameworkSha256: framework.sha256 });
+    expect(await repo.getHistoryEntry(entry.id)).toMatchObject({ frameworkVersion: '3.3.1', frameworkSha256: framework.sha256 });
+    expect((await repo.listHistory({ limit: 1 }))[0]).toMatchObject({ frameworkVersion: '3.3.1' });
+
+    // Merge upsert must not keep a stale stamp.
+    await repo.saveActive({ content: 'plain prose', source: 'edit' });
+    expect(await repo.getActive()).toMatchObject({ frameworkVersion: null, frameworkSha256: null });
+  });
+
   it('reports reassembled contentBytes in listHistory for chunked rows', async () => {
     const content = 'B'.repeat(100000);
     await repo.saveActive({ content, source: 'edit' });

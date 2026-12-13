@@ -57,6 +57,9 @@ const {
   ListInstructionsHistory,
   GetInstructionsHistoryEntry,
   RestoreInstructionsVersion,
+  SaveFramework,
+  GetFramework,
+  DiffFrameworkVersions,
   GuardedUpdatePosition,
   ListAuditEntries
 } = require('../use-cases');
@@ -565,6 +568,39 @@ class Container {
    */
   getSaveInstructions() {
     return new SaveInstructions({
+      instructionsRepository: this.getInstructionsRepository(),
+      saveFramework: this.getSaveFramework()
+    });
+  }
+
+  /**
+   * Get SaveFramework use case — the single validated write path for the
+   * framework document and its derived allocation targets.
+   * @returns {SaveFramework}
+   */
+  getSaveFramework() {
+    return new SaveFramework({
+      instructionsRepository: this.getInstructionsRepository(),
+      settingsRepository: this.getSettingsRepository(),
+      auditRepository: this.getAuditRepository()
+    });
+  }
+
+  /**
+   * @returns {GetFramework}
+   */
+  getGetFramework() {
+    return new GetFramework({
+      instructionsRepository: this.getInstructionsRepository(),
+      settingsRepository: this.getSettingsRepository()
+    });
+  }
+
+  /**
+   * @returns {DiffFrameworkVersions}
+   */
+  getDiffFrameworkVersions() {
+    return new DiffFrameworkVersions({
       instructionsRepository: this.getInstructionsRepository()
     });
   }

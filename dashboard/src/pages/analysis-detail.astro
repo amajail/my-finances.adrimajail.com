@@ -338,6 +338,11 @@ import Layout from '../layouts/Layout.astro';
           } else {
             fwBadge.textContent = 'Instructions version: (pre-history seed)';
           }
+          // Single-source framework: version + short hash the run used.
+          if (detail.frameworkVersion) {
+            const sha = detail.frameworkSha256 ? ` (${escapeHtml(detail.frameworkSha256.slice(0, 8))})` : '';
+            fwBadge.insertAdjacentHTML('beforeend', ` · Framework v${escapeHtml(detail.frameworkVersion)}${sha}`);
+          }
         }
 
         // Feature 006: macro panel, portfolio totals, and position changes — shown

@@ -24,6 +24,24 @@ You can edit the body freely; you cannot edit or remove the preamble.
   your instructions push the model to emit something off-schema, the run fails
   cleanly and is recorded as failed — it does not corrupt stored data.
 
+## The framework is one document (targets included)
+
+The allocation targets are no longer edited separately. They live in this
+document as one fenced block in §2, and every save derives the
+`analysis.allocationTargetsV1` row from it:
+
+    ```json targets
+    { "version": 1, "buckets": [ … ], "concentrationCaps": [ … ] }
+    ```
+
+A save is rejected unless: the H1 carries a version higher than the active one
+(`# Portfolio Framework v3.4`), the first changelog line names that version, the
+block matches the allocation-targets schema, class targets sum to 100%, every cap
+names an existing class or bucket, and the §2 markdown table agrees with the block.
+The block is removed before the prompt is sent, so it costs no tokens. Each run
+records the framework version and hash it used; if the instructions and the
+targets ever disagree, the run stops before the model call.
+
 ## Tips to avoid failed or misleading runs
 
 - Don't ask the model to "calculate" allocations or drift — those are provided.

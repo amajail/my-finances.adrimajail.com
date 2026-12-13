@@ -30,6 +30,7 @@ const AmendmentConsistencyChecker = require('../../../domain/services/AmendmentC
 const DuplicateHoldingsDetector = require('../../../domain/services/DuplicateHoldingsDetector');
 const AllocationDriftCalculator = require('../../../domain/services/AllocationDriftCalculator');
 const { buildSystemPrompt } = require('./prompts/guardrails');
+const FrameworkDocument = require('../../../domain/services/FrameworkDocument');
 const logger = require('../../../shared/logging');
 const {
   CostCapExceededError,
@@ -198,6 +199,9 @@ class GenerateWeeklyAnalysis extends UseCase {
     // then stamped onto every WeeklyAnalysis written by this run
     // (snapshot-at-start, FR-012).
     let instructionsHistoryRowKey = null;
+    // Framework version stamp: what the instructions row and the targets row
+    // each claim to be. Stamped on every row this run writes.
+    const frameworkStamp = { frameworkVersion: null, frameworkSha256: null, targetsFrameworkSha256: null };
 
     try {
       // 2. Current portfolio + run-time totals (Feature 006, FR-012/FR-013).
@@ -270,6 +274,9 @@ class GenerateWeeklyAnalysis extends UseCase {
       if (this._allocationTargetsRepository) {
         try {
           const targets = await this._allocationTargetsRepository.getActive();
+          frameworkStamp.targetsFrameworkSha256 = targets && targets.framework && targets.framework.sha256
+            ? targets.framework.sha256
+            : null;
           const drift = AllocationDriftCalculator.computeDrift(investableSnapshot, targets);
           if (drift) {
             driftByBucket = drift.driftByBucket;
@@ -354,6 +361,8 @@ class GenerateWeeklyAnalysis extends UseCase {
       const active = await this._instructionsRepository.getActive();
       const instructionsContent = active && typeof active.content === 'string' ? active.content : '';
       instructionsHistoryRowKey = active ? (active.historyRowKey || null) : null;
+      frameworkStamp.frameworkVersion = active ? (active.frameworkVersion || null) : null;
+      frameworkStamp.frameworkSha256 = active ? (active.frameworkSha256 || null) : null;
       if (!instructionsContent.trim()) {
         return await this._persistFailed({
           targetDate,
@@ -372,7 +381,37 @@ class GenerateWeeklyAnalysis extends UseCase {
           riesgoPaisBp,
           riesgoPaisAsOf,
           instructionsHistoryRowKey,
+          frameworkStamp,
           errorMessage: 'instructions not configured: save an active instructions document in the dashboard (Instructions) before running the analysis',
+        });
+      }
+
+      // 5b. Framework sync guard. Once the instructions row is framework-managed
+      //     (stamped with a hash), the targets row MUST carry the same hash:
+      //     otherwise the model would read one version of the rules while drift
+      //     is measured against another. Refuse before the analysis model call.
+      if (frameworkStamp.frameworkSha256
+          && frameworkStamp.frameworkSha256 !== frameworkStamp.targetsFrameworkSha256) {
+        const short = (h) => (h ? h.slice(0, 12) : 'none');
+        return await this._persistFailed({
+          targetDate,
+          startedAt,
+          model,
+          portfolioSnapshot,
+          administrativePositions,
+          earmarkedPositions,
+          duplications,
+          macroContext,
+          macroUsage,
+          portfolioTotals,
+          positionChanges,
+          macroChanges,
+          sustainedTriggers,
+          riesgoPaisBp,
+          riesgoPaisAsOf,
+          instructionsHistoryRowKey,
+          frameworkStamp,
+          errorMessage: `framework out of sync: instructions are v${frameworkStamp.frameworkVersion} (${short(frameworkStamp.frameworkSha256)}) but allocation targets are ${short(frameworkStamp.targetsFrameworkSha256)}; re-save the framework to realign them`,
         });
       }
 
@@ -402,7 +441,9 @@ class GenerateWeeklyAnalysis extends UseCase {
       //    prompt is the fixed guardrail preamble followed by the owner-edited
       //    instructions body (preamble ⊕ body). The body is still used verbatim;
       //    live data is delivered separately in the user message, unchanged.
-      const systemPrompt = buildSystemPrompt(instructionsContent);
+      //    The ```json targets block is stripped: the code already computes
+      //    drift from it, and the model still sees the §2 table.
+      const systemPrompt = buildSystemPrompt(FrameworkDocument.stripTargetsBlock(instructionsContent));
       const userMessage = this._buildUserMessage({
         generatedAt: startedAt.toISOString(),
         portfolioSummary,
@@ -422,7 +463,7 @@ class GenerateWeeklyAnalysis extends UseCase {
       const capturedBase = {
         targetDate, startedAt, model, portfolioSnapshot, administrativePositions, earmarkedPositions, duplications,
         macroContext, macroUsage, portfolioTotals, positionChanges, macroChanges, sustainedTriggers,
-        riesgoPaisBp, riesgoPaisAsOf, instructionsHistoryRowKey,
+        riesgoPaisBp, riesgoPaisAsOf, instructionsHistoryRowKey, frameworkStamp,
       };
 
       // 6. Call the LLM. The privacy boundary lives inside this method.
@@ -518,6 +559,7 @@ class GenerateWeeklyAnalysis extends UseCase {
           costUsd: Number((llmResult.usage.costUsd + macroUsage.costUsd).toFixed(4)),
           durationMs: this._clock().getTime() - startedAt.getTime(),
           instructionsHistoryRowKey,
+          ...frameworkStamp,
         });
 
         // Feature 020 (FR-003/FR-013): an order whose chain is stale or likely
@@ -587,6 +629,7 @@ class GenerateWeeklyAnalysis extends UseCase {
   async _persistFailed({
     targetDate, startedAt, model, portfolioSnapshot, errorMessage,
     instructionsHistoryRowKey = null,
+    frameworkStamp = null,
     administrativePositions = [],
     earmarkedPositions = [],
     duplications = null,
@@ -628,6 +671,7 @@ class GenerateWeeklyAnalysis extends UseCase {
       durationMs: this._clock().getTime() - startedAt.getTime(),
       errorMessage,
       instructionsHistoryRowKey,
+      ...(frameworkStamp || {}),
     });
     await this._analysisRepository.upsert(failed, []);
     logger.warn('GenerateWeeklyAnalysis: failed', {

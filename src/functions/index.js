@@ -20,4 +20,5 @@ require('./getMacroSeries');
 require('./calendar');
 require('./getPerformanceSeries');
 require('./instructions');
+require('./framework');
 require('./mcp');
