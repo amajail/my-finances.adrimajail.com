@@ -111,17 +111,33 @@ describe('GenerateWeeklyAnalysis — feature 021 sustained triggers', () => {
     expect(row(saved(repository).sustainedTriggers, 'riesgoPais').durationMet).toBe(false);
   });
 
-  it('reports the gross reserves reading as not evaluable and indicators without data as unknown', async () => {
+  it('reports a net reserves reading as not evaluable (v3.3 rule is on gross) and indicators without data as unknown', async () => {
     const readings = {
       riesgoPais: { value: 850, asOf: CURRENT_AS_OF, available: true },
-      bcraReserves: { value: -3, asOf: CURRENT_AS_OF, available: true, basis: 'gross' },
+      bcraReserves: { value: -3, asOf: CURRENT_AS_OF, available: true, basis: 'net' },
     };
     const { useCase, llmClient } = build({ repository: repoWith(breachWeeks(1)), readings });
     await useCase.execute({ targetDate: TARGET });
     const rows = blockOf(llmClient);
     expect(row(rows, 'bcraReserves')).toMatchObject({ status: 'not-evaluable', durationMet: false });
-    expect(row(rows, 'bcraReserves').note).toMatch(/gross/);
+    expect(row(rows, 'bcraReserves').note).toMatch(/gross required/);
+    expect(row(rows, 'bcraReserves').condition).toMatch(/gross reserves change over 30d < -3000/);
     expect(row(rows, 'fxGap')).toMatchObject({ status: 'unknown', current: null, durationMet: false });
+  });
+
+  it('v3.3: gives riesgo país its reading 30 days earlier and the widening/tightening branch', async () => {
+    // 2026-05-30 is 27 days before the current reading (nearest to 30 within ±7).
+    const weeks = [week('2026-06-20', 850), week('2026-06-13', 850), week('2026-06-06', 850), week('2026-05-30', 900)];
+    const { useCase, llmClient } = build({ repository: repoWith(weeks) });
+    await useCase.execute({ targetDate: TARGET });
+    expect(row(blockOf(llmClient), 'riesgoPais')).toMatchObject({
+      reading30dEarlier: { value: 900, asOf: '2026-05-30' }, change30d: -50, direction30d: 'tightening',
+    });
+
+    const widening = [week('2026-06-20', 850), week('2026-05-30', 820)];
+    const second = build({ repository: repoWith(widening) });
+    await second.useCase.execute({ targetDate: TARGET });
+    expect(row(blockOf(second.llmClient), 'riesgoPais')).toMatchObject({ change30d: 30, direction30d: 'widening' });
   });
 
   it('first run: completes, every satisfying trigger is insufficient-history, none is FIRED', async () => {

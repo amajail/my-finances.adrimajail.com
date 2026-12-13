@@ -36,7 +36,7 @@ export function renderOrders(detail, date, reload) {
           <button type="button" class="exec-save badge badge-pending ml-1" data-index="${o.index}">save</button>
           ${proposal}
         </td>
-        <td class="px-4 py-2 text-[var(--color-text-primary)]">${escapeHtml(o.rationale)}</td>
+        <td class="px-4 py-2 text-[var(--color-text-primary)]">${o.outOfRule ? `<span class="badge badge-pending" title="Departs from a current framework rule">out of rule${o.ruleRef ? `: ${escapeHtml(o.ruleRef)}` : ''}</span> ` : ''}${escapeHtml(o.rationale)}</td>
       </tr>`;
   }).join('');
 

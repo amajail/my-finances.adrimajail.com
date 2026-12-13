@@ -76,14 +76,12 @@ describe('US1 — sustained breach', () => {
     expect(rp(run([prior('2026-06-12', 700)]))).toMatchObject({ status: 'building', heldDays: 0, daysRemaining: 30, streakStart: null });
   });
 
-  it('uses the lower-than comparison for the reserves trigger and the gap trigger', () => {
-    const netPrior = (date, v) => ({ date, status: 'completed', macroContext: { bcraReserves: reading(v, date, { basis: 'net' }) } });
+  it('uses the greater-than comparison for the gap trigger', () => {
     const rows = SustainedTriggerEvaluator.evaluate({
-      currentMacro: { bcraReserves: reading(-5, CURRENT_AS_OF, { basis: 'net' }), fxGap: reading(60, CURRENT_AS_OF) },
-      priorAnalyses: [netPrior('2026-05-15', -10), { date: '2026-05-15', status: 'completed', macroContext: { fxGap: reading(51, '2026-05-15') } }],
+      currentMacro: { fxGap: reading(60, CURRENT_AS_OF) },
+      priorAnalyses: [{ date: '2026-05-15', status: 'completed', macroContext: { fxGap: reading(51, '2026-05-15') } }],
       targetDate: TARGET,
     });
-    expect(rows.find((r) => r.key === 'bcraReserves')).toMatchObject({ status: 'met', heldDays: 35 });
     expect(rows.find((r) => r.key === 'fxGap')).toMatchObject({ status: 'met', heldDays: 35 });
     const equalGap = SustainedTriggerEvaluator.evaluate({ currentMacro: { fxGap: reading(50, CURRENT_AS_OF) }, priorAnalyses: [], targetDate: TARGET });
     expect(equalGap.find((r) => r.key === 'fxGap').status).toBe('not-satisfied');
@@ -148,23 +146,65 @@ describe('US2 — unknown is not a break', () => {
     expect(rp(run(above(WEEKS), null))).toMatchObject({ status: 'unknown', durationMet: false });
   });
 
-  it('reports a gross reserves reading as not evaluable, never as not satisfied', () => {
-    const gross = reading(-5, CURRENT_AS_OF, { basis: 'gross' });
-    const row = SustainedTriggerEvaluator.evaluate({ currentMacro: { bcraReserves: gross }, priorAnalyses: [], targetDate: TARGET })
-      .find((r) => r.key === 'bcraReserves');
-    expect(row).toMatchObject({ status: 'not-evaluable', durationMet: false });
-    expect(row.note).toMatch(/gross/);
-    const noBasis = SustainedTriggerEvaluator.evaluate({ currentMacro: { bcraReserves: reading(-5, CURRENT_AS_OF) }, priorAnalyses: [], targetDate: TARGET })
-      .find((r) => r.key === 'bcraReserves');
-    expect(noBasis.status).toBe('not-evaluable');
+  it('reports a net or unlabelled reserves reading as not evaluable (v3.3 rule is on gross)', () => {
+    for (const extra of [{ basis: 'net' }, {}]) {
+      const row = SustainedTriggerEvaluator.evaluate({ currentMacro: { bcraReserves: reading(40000, CURRENT_AS_OF, extra) }, priorAnalyses: [], targetDate: TARGET })
+        .find((r) => r.key === 'bcraReserves');
+      expect(row).toMatchObject({ status: 'not-evaluable', durationMet: false });
+      expect(row.note).toMatch(/gross required/);
+    }
   });
 
   it('treats prior readings on the wrong basis as unusable', () => {
-    const current = { bcraReserves: reading(-5, CURRENT_AS_OF, { basis: 'net' }) };
-    const grossPrior = { date: '2026-06-12', status: 'completed', macroContext: { bcraReserves: reading(-9, '2026-06-12', { basis: 'gross' }) } };
-    const row = SustainedTriggerEvaluator.evaluate({ currentMacro: current, priorAnalyses: [grossPrior], targetDate: TARGET })
+    const current = { bcraReserves: reading(40000, CURRENT_AS_OF, { basis: 'gross' }) };
+    const netPrior = { date: '2026-05-22', status: 'completed', macroContext: { bcraReserves: reading(45000, '2026-05-20', { basis: 'net' }) } };
+    const row = SustainedTriggerEvaluator.evaluate({ currentMacro: current, priorAnalyses: [netPrior], targetDate: TARGET })
       .find((r) => r.key === 'bcraReserves');
     expect(row).toMatchObject({ status: 'insufficient-history', observations: 0 });
+  });
+});
+
+describe('v3.3 — BCRA gross reserves 30-day change', () => {
+  const gross = (date, value, asOf = date) => ({ date, status: 'completed', macroContext: { bcraReserves: reading(value, asOf, { basis: 'gross' }) } });
+  const bcra = (priors, value = 46000) => SustainedTriggerEvaluator.evaluate({
+    currentMacro: { bcraReserves: reading(value, CURRENT_AS_OF, { basis: 'gross' }) },
+    priorAnalyses: priors,
+    targetDate: TARGET,
+  }).find((r) => r.key === 'bcraReserves');
+
+  it('FIRES when gross reserves fell more than US$3B versus the reading ~30 days earlier', () => {
+    // 2026-05-20 is 30 days before 2026-06-19.
+    expect(bcra([gross('2026-06-12', 47000), gross('2026-05-22', 49100, '2026-05-20')])).toMatchObject({
+      status: 'met', durationMet: true, referenceValue: 49100, referenceAsOf: '2026-05-20', changeValue: -3100, heldDays: 30,
+    });
+  });
+
+  it('does not fire on a fall of exactly US$3B or less, nor on a rise', () => {
+    expect(bcra([gross('2026-05-20', 49000)])).toMatchObject({ status: 'not-satisfied', changeValue: -3000, durationMet: false });
+    expect(bcra([gross('2026-05-20', 40000)])).toMatchObject({ status: 'not-satisfied', changeValue: 6000 });
+  });
+
+  it('picks the reading nearest 30 days earlier, within ±7 days', () => {
+    const row = bcra([gross('2026-05-15', 60000), gross('2026-05-22', 47000), gross('2026-05-29', 30000)]);
+    expect(row).toMatchObject({ referenceAsOf: '2026-05-22', referenceValue: 47000, heldDays: 28 });
+  });
+
+  it('is insufficient-history when no stored reading falls 23–37 days earlier', () => {
+    const row = bcra([gross('2026-06-12', 60000), gross('2026-05-01', 60000)]);
+    expect(row).toMatchObject({ status: 'insufficient-history', durationMet: false });
+    expect(row.note).toMatch(/30±7 days/);
+  });
+});
+
+describe('v3.3 — riesgo país 30-day reference', () => {
+  it('carries the reading ~30 days earlier and the change (tightening when lower)', () => {
+    const row = rp(run([prior('2026-06-12', 900), prior('2026-05-20', 960)], panel({ riesgoPais: reading(923, CURRENT_AS_OF) })));
+    expect(row).toMatchObject({ referenceValue: 960, referenceAsOf: '2026-05-20', changeValue: -37 });
+  });
+
+  it('is null when no reading sits near 30 days earlier, and does not change the streak result', () => {
+    const row = rp(run([prior('2026-06-12', 850)]));
+    expect(row).toMatchObject({ referenceValue: null, changeValue: null, status: 'building', heldDays: 7 });
   });
 });
 

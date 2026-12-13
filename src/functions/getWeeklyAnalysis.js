@@ -9,6 +9,7 @@ const container = require('../application/di/container');
 const { ok, fail, mapError } = require('./_shared');
 const OrderExecutionMatcher = require('../domain/services/OrderExecutionMatcher');
 const { MAX_LOOKBACK_WEEKS } = require('../domain/services/PendingOrderTracker');
+const WeeklyAnalysis = require('../domain/entities/WeeklyAnalysis');
 
 /**
  * Feature 020: Map<orderIndex, 'executed'|'partial'> for the pending orders of
@@ -85,6 +86,9 @@ app.http('getWeeklyAnalysis', {
         watchlist: analysis.watchlist,
         weekOverWeek: analysis.weekOverWeek,
         frameworkAmendments: analysis.frameworkAmendments,
+        // Structured FRAMEWORK AMENDMENTS ({ rule, change, rationale, evidence });
+        // legacy rows are mapped to the same shape. [] when none.
+        amendments: WeeklyAnalysis.amendmentsForDisplay(analysis),
         // Feature 012: deterministic macro week-over-week comparison (null on
         // pre-feature rows and first runs).
         macroChanges: analysis.macroChanges,
@@ -127,6 +131,8 @@ app.http('getWeeklyAnalysis', {
             executionUpdatedAt: o.executionUpdatedAt || null,
             // Feature 020: prior consecutive weeks pending when issued (0 = new).
             ageWeeks: o.ageWeeks || 0,
+            outOfRule: o.outOfRule === true,
+            ruleRef: o.ruleRef || null,
           };
           const proposed = proposals.get(o.index);
           if (out.executionStatus === 'pending' && proposed) out.proposedStatus = proposed;

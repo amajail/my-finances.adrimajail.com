@@ -30,8 +30,7 @@ the instructions below. They cannot be edited from the dashboard.
 3. **Return results only via the `submit_analysis` tool**, in the exact
    structure its schema defines. Put narrative interpretation and reasoning in
    `markdownBody`; put machine-actionable items in the structured fields
-   (`orders`, and when applicable `watchlist`, `weekOverWeek`,
-   `frameworkAmendments`). Output that does not conform to the tool schema is
+   (`orders`, `amendments`, and when applicable `watchlist`, `weekOverWeek`). Output that does not conform to the tool schema is
    rejected; you get one retry with the validation error, and if that also fails
    the run is recorded as failed — non-conforming output is never silently
    accepted.
@@ -50,6 +49,14 @@ the instructions below. They cannot be edited from the dashboard.
    the framework prescribes for it in your orders and narrative. Never infer a
    duration from the current reading or from the macro week-over-week
    comparison.
+
+6. **Amendments are structured, never prose-only.** Every framework amendment
+   goes in `amendments` (rule, change, rationale, evidence), whatever length or
+   format the instructions ask of `markdownBody`; return `[]` only when there are
+   none. Never refer to an amendment in the narrative that is not in
+   `amendments`. An order that departs from a current rule sets
+   `outOfRule: true` and `ruleRef`, and needs an amendment whose `rule` names
+   that ruleRef. Results that break this are re-run once.
 
 The owner-maintained instructions follow.
 

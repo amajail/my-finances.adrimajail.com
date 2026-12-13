@@ -72,6 +72,30 @@ describe('get_weekly_analysis', () => {
     mockRepo.getByDate.mockResolvedValue({ analysis: analysis(), orders: [] });
     expect((await call('get_weekly_analysis', { date: '2026-10-24' })).sustainedTriggers).toBeNull();
   });
+  it('returns structured amendments and outOfRule/ruleRef per order', async () => {
+    const amendments = [{ rule: '§6 T-bill vehicle order', change: 'c', rationale: 'r', evidence: 'e' }];
+    mockRepo.getByDate.mockResolvedValue({
+      analysis: analysis({ amendments }),
+      orders: [
+        { index: 0, broker: 'BROKER', symbol: 'SYMBOL', side: 'buy', quantity: 5, rationale: 'r', conviction: 'low', outOfRule: true, ruleRef: '§6 T-bill vehicle order' },
+        { index: 1, broker: 'BROKER', symbol: 'OTHER', side: 'sell', quantity: 1, rationale: 'r', conviction: 'low' },
+      ],
+    });
+    const out = await call('get_weekly_analysis', { date: '2026-12-12' });
+    expect(out.amendments).toEqual(amendments);
+    expect(out.orders.map((o) => [o.outOfRule, o.ruleRef])).toEqual([[true, '§6 T-bill vehicle order'], [false, null]]);
+  });
+  it('maps legacy frameworkAmendments rows to the structured shape, [] when none', async () => {
+    mockRepo.getByDate.mockResolvedValue({
+      analysis: analysis({ frameworkAmendments: [{ proposal: 'Raise target', rationale: 'underweight' }] }),
+      orders: [],
+    });
+    expect((await call('get_weekly_analysis', { date: '2026-11-21' })).amendments).toEqual([
+      { rule: null, change: 'Raise target', rationale: 'underweight', evidence: null },
+    ]);
+    mockRepo.getByDate.mockResolvedValue({ analysis: analysis(), orders: [] });
+    expect((await call('get_weekly_analysis', { date: '2026-11-21' })).amendments).toEqual([]);
+  });
   it('returns codes on errors', async () => {
     expect((await call('get_weekly_analysis', { date: 'bad' })).code).toBe('ValidationError');
     mockRepo.getByDate.mockResolvedValue(null);
