@@ -13,6 +13,7 @@
 const UseCase = require('../UseCase');
 const InstructionsHistoryEntry = require('../../../domain/entities/InstructionsHistoryEntry');
 const { ValidationError } = require('../../../shared/errors');
+const FrameworkDocument = require('../../../domain/services/FrameworkDocument');
 const logger = require('../../../shared/logging');
 
 const MAX_CHANGE_NOTE = 280;
@@ -31,10 +32,15 @@ class SaveInstructions extends UseCase {
   /**
    * @param {Object} deps
    * @param {IInstructionsRepository} deps.instructionsRepository
+   * @param {SaveFramework} [deps.saveFramework] - When present, framework
+   *   documents (a ```json targets block, or an active document that is already
+   *   framework-managed) are routed through it so the targets row and the
+   *   version stamp can never drift from the instructions.
    */
-  constructor({ instructionsRepository }) {
+  constructor({ instructionsRepository, saveFramework = null }) {
     super();
     this._instructionsRepository = instructionsRepository;
+    this._saveFramework = saveFramework;
   }
 
   /**
@@ -77,6 +83,18 @@ class SaveInstructions extends UseCase {
 
     // 4. No-op detection (FR-007): compare normalized content against active.
     const active = await this._instructionsRepository.getActive();
+
+    // 4a. Framework-managed documents take the single validated write path.
+    if (this._saveFramework
+        && (FrameworkDocument.hasTargetsBlock(content) || (active && active.frameworkSha256))) {
+      const saved = await this._saveFramework.execute({
+        content,
+        changeNote: normalizedNote,
+        source,
+        restoreOfRowKey: source === 'restore' ? restoreOfRowKey : null,
+      });
+      return { historyRowKey: saved.historyRowKey, timestamp: saved.timestamp, noop: saved.noop };
+    }
     if (active) {
       const a = normalizeForCompare(active.content);
       const b = normalizeForCompare(content);

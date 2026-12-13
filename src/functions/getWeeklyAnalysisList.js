@@ -31,6 +31,7 @@ app.http('getWeeklyAnalysisList', {
           instructionsHistoryRowKey: a.instructionsHistoryRowKey || null,
           // Feature 004 (legacy): framework reference for pre-005 rows.
           frameworkHistoryRowKey: a.frameworkHistoryRowKey || null,
+          frameworkVersion: a.frameworkVersion || null,
         };
         if (a.isCompleted()) {
           return {

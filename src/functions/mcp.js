@@ -5,7 +5,9 @@
  * Desktop custom connectors) can query positions, the portfolio summary, and
  * weekly analyses — and, since feature 018, maintain the portfolio via four
  * write tools (update_position, create_position, set_order_execution_status,
- * trigger_price_refresh) plus the list_audit_entries read tool. There is
+ * trigger_price_refresh) plus the list_audit_entries read tool, and the
+ * framework tools (get/list/diff/save/restore — writes are dry runs unless
+ * confirmed). There is
  * deliberately NO delete tool (spec FR-001): retiring a holding is done via
  * update_position with status "closed". Hosted in-process by the Azure
  * Functions MCP extension on the separate `/runtime/webhooks/mcp` endpoint
@@ -207,6 +209,9 @@ app.mcpTool('mcpGetWeeklyAnalysis', {
       macroContext: analysis.macroContext || null,
       // Feature 021: how long each "sustained Nd" macro trigger has held (null on old rows).
       sustainedTriggers: analysis.sustainedTriggers || null,
+      // Framework version + hash this run used (null for older rows).
+      frameworkVersion: analysis.frameworkVersion || null,
+      frameworkSha256: analysis.frameworkSha256 || null,
       ...usageOf(analysis),
     };
     if (analysis.isCompleted()) {
@@ -483,6 +488,114 @@ app.mcpTool('mcpListAuditEntries', {
   handler: tool('list_audit_entries', async (args) => {
     return container.getListAuditEntries().execute({
       limit: toInteger(args.limit, { name: 'limit', min: 1, max: 100, fallback: 20, clamp: true }),
+    });
+  }),
+});
+
+// ---------------------------------------------------------------------------
+// Framework tools — the framework document (prose + ```json targets block) is
+// the single source for the analysis instructions AND the allocation targets.
+// Writes are dry runs unless confirm="true"; confirmed writes are audit-logged.
+// ---------------------------------------------------------------------------
+function isConfirmed(v) {
+  return v === true || v === 'true';
+}
+
+app.mcpTool('mcpGetFramework', {
+  toolName: 'get_framework',
+  description:
+    'Get the active portfolio framework document (the weekly-analysis instructions, including the ```json targets block in §2) ' +
+    'with its version, sha256, and whether the allocation-targets row is in sync with it.',
+  toolProperties: [
+    {
+      propertyName: 'includeContent',
+      propertyType: 'string',
+      description: 'true (default) to include the full document text; false for the version stamp only.',
+      isRequired: false,
+    },
+  ],
+  handler: tool('get_framework', async (args) => {
+    return container.getGetFramework().execute({ includeContent: args.includeContent !== 'false' && args.includeContent !== false });
+  }),
+});
+
+app.mcpTool('mcpListFrameworkVersions', {
+  toolName: 'list_framework_versions',
+  description: 'List saved framework versions, newest first: history id, timestamp, version, sha256, change note, source.',
+  toolProperties: [
+    {
+      propertyName: 'limit',
+      propertyType: 'string',
+      description: 'Maximum number of versions to return (1-200, default 20).',
+      isRequired: false,
+    },
+  ],
+  handler: tool('list_framework_versions', async (args) => {
+    const limit = toInteger(args.limit, { name: 'limit', min: 1, max: 200, fallback: 20, clamp: true });
+    return container.getListInstructionsHistory().execute({ limit });
+  }),
+});
+
+app.mcpTool('mcpDiffFrameworkVersions', {
+  toolName: 'diff_framework_versions',
+  description:
+    'Unified line diff between two framework versions. from/to are history ids from list_framework_versions, or "active". ' +
+    'Defaults: to = active, from = the version saved before it.',
+  toolProperties: [
+    { propertyName: 'from', propertyType: 'string', description: 'History id or "active".', isRequired: false },
+    { propertyName: 'to', propertyType: 'string', description: 'History id or "active" (default).', isRequired: false },
+  ],
+  handler: tool('diff_framework_versions', async (args) => {
+    return container.getDiffFrameworkVersions().execute({ from: args.from || null, to: args.to || 'active' });
+  }),
+});
+
+app.mcpTool('mcpSaveFramework', {
+  toolName: 'save_framework',
+  description:
+    'Save a new version of the whole framework document. It must carry a version in the H1 (higher than the active one), ' +
+    'a matching "Changelog vX" line, and exactly one ```json targets block in §2 whose classes sum to 100% and match the §2 table. ' +
+    'Without confirm="true" this is a DRY RUN: it returns validation errors and a diff against the active version and writes nothing. ' +
+    'A confirmed save writes the instructions and the allocation targets together, stamped with the same version and hash.',
+  toolProperties: [
+    { propertyName: 'content', propertyType: 'string', description: 'The complete framework document (markdown).', isRequired: true },
+    { propertyName: 'changeNote', propertyType: 'string', description: 'Optional note (<= 280 chars).', isRequired: false },
+    { propertyName: 'confirm', propertyType: 'string', description: '"true" to write; anything else is a dry run.', isRequired: false },
+  ],
+  handler: tool('save_framework', async (args) => {
+    const confirmed = isConfirmed(args.confirm);
+    return container.getSaveFramework().execute({
+      content: args.content,
+      changeNote: args.changeNote || null,
+      dryRun: !confirmed,
+      _audit: { source: 'mcp', confirmationUsed: confirmed },
+    });
+  }),
+});
+
+app.mcpTool('mcpRestoreFrameworkVersion', {
+  toolName: 'restore_framework_version',
+  description:
+    'Restore an earlier framework version (by history id) through the same validation; the instructions and targets are rewritten together. ' +
+    'Without confirm="true" this is a DRY RUN that returns validation and the diff against the active version.',
+  toolProperties: [
+    { propertyName: 'rowKey', propertyType: 'string', description: 'History id from list_framework_versions.', isRequired: true },
+    { propertyName: 'changeNote', propertyType: 'string', description: 'Optional note (default "Restored from <timestamp>").', isRequired: false },
+    { propertyName: 'confirm', propertyType: 'string', description: '"true" to write; anything else is a dry run.', isRequired: false },
+  ],
+  handler: tool('restore_framework_version', async (args) => {
+    const entry = await container.getInstructionsRepository().getHistoryEntry(args.rowKey);
+    if (!entry) {
+      return { error: `no framework version ${args.rowKey}`, code: 'NotFound' };
+    }
+    const confirmed = isConfirmed(args.confirm);
+    return container.getSaveFramework().execute({
+      content: entry.content,
+      changeNote: args.changeNote || `Restored from ${entry.timestamp}`,
+      dryRun: !confirmed,
+      source: 'restore',
+      restoreOfRowKey: entry.id,
+      _audit: { source: 'mcp', confirmationUsed: confirmed },
     });
   }),
 });

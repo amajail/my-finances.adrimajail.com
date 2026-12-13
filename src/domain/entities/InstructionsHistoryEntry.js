@@ -30,6 +30,8 @@ class InstructionsHistoryEntry {
    * @param {string|null} [data.changeNote] - Optional owner-supplied note.
    * @param {string} data.source - 'edit' | 'restore'.
    * @param {string|null} [data.restoreOfRowKey] - Target id when source === 'restore'; null otherwise.
+   * @param {string|null} [data.frameworkVersion] - Framework version parsed from the document (framework-managed saves only).
+   * @param {string|null} [data.frameworkSha256] - sha256 of the normalized document (framework-managed saves only).
    */
   constructor(data) {
     this._id = String(data.id || '').trim();
@@ -39,6 +41,8 @@ class InstructionsHistoryEntry {
     this._changeNote = rawNote.length > 0 ? rawNote : null;
     this._source = String(data.source || '').trim();
     this._restoreOfRowKey = data.restoreOfRowKey ? String(data.restoreOfRowKey).trim() : null;
+    this._frameworkVersion = data.frameworkVersion ? String(data.frameworkVersion).trim() : null;
+    this._frameworkSha256 = data.frameworkSha256 ? String(data.frameworkSha256).trim() : null;
 
     this._validate();
     Object.freeze(this);
@@ -90,6 +94,8 @@ class InstructionsHistoryEntry {
   get changeNote() { return this._changeNote; }
   get source() { return this._source; }
   get restoreOfRowKey() { return this._restoreOfRowKey; }
+  get frameworkVersion() { return this._frameworkVersion; }
+  get frameworkSha256() { return this._frameworkSha256; }
 
   /**
    * Build a row-key per the design in research.md (R1):
@@ -119,6 +125,8 @@ class InstructionsHistoryEntry {
       changeNote: this._changeNote,
       source: this._source,
       restoreOfRowKey: this._restoreOfRowKey,
+      frameworkVersion: this._frameworkVersion,
+      frameworkSha256: this._frameworkSha256,
     };
   }
 }

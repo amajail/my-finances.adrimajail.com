@@ -68,6 +68,10 @@ app.http('getWeeklyAnalysis', {
         instructionsHistoryRowKey: analysis.instructionsHistoryRowKey || null,
         // Feature 004 (legacy): framework reference for pre-005 analyses.
         frameworkHistoryRowKey: analysis.frameworkHistoryRowKey || null,
+        // Framework version + hash this run used (null for older rows).
+        frameworkVersion: analysis.frameworkVersion || null,
+        frameworkSha256: analysis.frameworkSha256 || null,
+        targetsFrameworkSha256: analysis.targetsFrameworkSha256 || null,
         // Feature 006 (FR-019/FR-021): macro panel, portfolio totals, and the
         // week's position changes — present on completed AND failed rows when
         // captured; null on pre-feature rows. positionChanges: null = unknown,

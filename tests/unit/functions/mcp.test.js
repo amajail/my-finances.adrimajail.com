@@ -10,7 +10,11 @@ const mockRepo = { getLatest: jest.fn(), getByDate: jest.fn() };
 const mockSetStatus = { execute: jest.fn() };
 const mockAudit = { execute: jest.fn() };
 const mockUpdate = { execute: jest.fn() };
+const mockSaveFramework = { execute: jest.fn() };
+const mockInstructionsRepo = { getHistoryEntry: jest.fn() };
 jest.mock('../../../src/application/di/container', () => ({
+  getSaveFramework: () => mockSaveFramework,
+  getInstructionsRepository: () => mockInstructionsRepo,
   getAnalysisRepository: () => mockRepo,
   getSetOrderExecutionStatus: () => mockSetStatus,
   getListAuditEntries: () => mockAudit,
@@ -123,5 +127,44 @@ describe('arg handling', () => {
     mockUpdate.execute.mockResolvedValue({});
     await call('update_position', { broker: 'iol', rowKey: 'stock__SYMBOL', notes: '' });
     expect(mockUpdate.execute).toHaveBeenCalledWith(expect.objectContaining({ notes: '' }));
+  });
+});
+
+describe('framework tools', () => {
+  it('save_framework is a dry run unless confirm="true"', async () => {
+    mockSaveFramework.execute.mockResolvedValue({ dryRun: true, valid: true });
+    await call('save_framework', { content: 'doc' });
+    expect(mockSaveFramework.execute).toHaveBeenLastCalledWith(expect.objectContaining({
+      content: 'doc', dryRun: true, _audit: { source: 'mcp', confirmationUsed: false },
+    }));
+
+    await call('save_framework', { content: 'doc', confirm: 'true', changeNote: 'n' });
+    expect(mockSaveFramework.execute).toHaveBeenLastCalledWith(expect.objectContaining({
+      content: 'doc', changeNote: 'n', dryRun: false, _audit: { source: 'mcp', confirmationUsed: true },
+    }));
+  });
+
+  it('save_framework surfaces validation errors as { error, code, details }', async () => {
+    const err = Object.assign(new Error('Framework document is invalid (1 problem(s))'), {
+      name: 'ValidationError', validationErrors: [{ field: '§2', message: 'mismatch' }],
+    });
+    mockSaveFramework.execute.mockRejectedValue(err);
+    const out = await call('save_framework', { content: 'doc', confirm: 'true' });
+    expect(out).toMatchObject({ code: 'ValidationError', details: [{ field: '§2', message: 'mismatch' }] });
+  });
+
+  it('restore_framework_version re-saves the history content as a restore', async () => {
+    mockInstructionsRepo.getHistoryEntry.mockResolvedValue({ id: 'h1', content: 'old doc', timestamp: '2026-12-01T00:00:00Z' });
+    mockSaveFramework.execute.mockResolvedValue({ dryRun: true });
+    await call('restore_framework_version', { rowKey: 'h1' });
+    expect(mockSaveFramework.execute).toHaveBeenLastCalledWith(expect.objectContaining({
+      content: 'old doc', source: 'restore', restoreOfRowKey: 'h1', dryRun: true,
+      changeNote: 'Restored from 2026-12-01T00:00:00Z',
+    }));
+  });
+
+  it('restore_framework_version reports an unknown id', async () => {
+    mockInstructionsRepo.getHistoryEntry.mockResolvedValue(null);
+    expect(await call('restore_framework_version', { rowKey: 'nope' })).toMatchObject({ code: 'NotFound' });
   });
 });

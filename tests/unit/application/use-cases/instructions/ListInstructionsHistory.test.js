@@ -37,6 +37,8 @@ describe('ListInstructionsHistory', () => {
           source: 'edit',
           restoreOfRowKey: null,
           contentBytes: 100,
+          frameworkVersion: null,
+          frameworkSha256: null,
         },
         {
           rowKey: '8284100000000-bbbb',
@@ -45,6 +47,8 @@ describe('ListInstructionsHistory', () => {
           source: 'restore',
           restoreOfRowKey: '9000000000000-zzzz',
           contentBytes: 90,
+          frameworkVersion: null,
+          frameworkSha256: null,
         },
       ],
     });

@@ -53,6 +53,8 @@ class ListInstructionsHistory extends UseCase {
       changeNote: r.changeNote ?? null,
       source: r.source,
       restoreOfRowKey: r.restoreOfRowKey ?? null,
+      frameworkVersion: r.frameworkVersion ?? null,
+      frameworkSha256: r.frameworkSha256 ?? null,
       contentBytes: r.contentBytes,
     }));
 

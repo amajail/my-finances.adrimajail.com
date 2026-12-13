@@ -246,6 +246,10 @@ class AzureAnalysisRepository extends AzureTableRepository {
     if (wa.frameworkHistoryRowKey) {
       entity.frameworkHistoryRowKey = wa.frameworkHistoryRowKey;
     }
+    // Framework version stamp (single-source framework). Only when present.
+    if (wa.frameworkVersion) entity.frameworkVersion = wa.frameworkVersion;
+    if (wa.frameworkSha256) entity.frameworkSha256 = wa.frameworkSha256;
+    if (wa.targetsFrameworkSha256) entity.targetsFrameworkSha256 = wa.targetsFrameworkSha256;
     // Feature 006: macro panel + portfolio totals + position changes, each as a
     // JSON column. Only written when present (pre-feature rows stay clean).
     if (wa.macroContext) {
@@ -389,6 +393,9 @@ class AzureAnalysisRepository extends AzureTableRepository {
       instructionsHistoryRowKey: entity.instructionsHistoryRowKey || null,
       // Feature 004 (legacy): absent on pre-004 and post-005 rows → null.
       frameworkHistoryRowKey: entity.frameworkHistoryRowKey || null,
+      frameworkVersion: entity.frameworkVersion || null,
+      frameworkSha256: entity.frameworkSha256 || null,
+      targetsFrameworkSha256: entity.targetsFrameworkSha256 || null,
       // Feature 006: macro/totals/changes (absent on pre-feature rows → null).
       macroContext,
       portfolioTotals,

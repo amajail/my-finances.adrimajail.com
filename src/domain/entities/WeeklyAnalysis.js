@@ -53,6 +53,11 @@ class WeeklyAnalysis {
    *   id of the FrameworkHistoryEntry used by pre-005 analyses. Retained so old
    *   rows remain traceable; new runs leave it null and set
    *   instructionsHistoryRowKey instead.
+   * @param {string|null} [data.frameworkVersion] - Framework version stamped on
+   *   the instructions row this run used (null for unmanaged/older rows).
+   * @param {string|null} [data.frameworkSha256] - sha256 of that document.
+   * @param {string|null} [data.targetsFrameworkSha256] - sha256 stamped on the
+   *   allocation-targets row this run loaded (equals frameworkSha256 when in sync).
    */
   constructor(data) {
     this._date = String(data.date || '').trim();
@@ -74,6 +79,9 @@ class WeeklyAnalysis {
     this._errorMessage = data.errorMessage || null;
     this._instructionsHistoryRowKey = data.instructionsHistoryRowKey || null;
     this._frameworkHistoryRowKey = data.frameworkHistoryRowKey || null;
+    this._frameworkVersion = data.frameworkVersion || null;
+    this._frameworkSha256 = data.frameworkSha256 || null;
+    this._targetsFrameworkSha256 = data.targetsFrameworkSha256 || null;
     // Feature 006: weekly context capture. All three are OPTIONAL — analyses
     // produced before the feature simply lack them (rendered "not recorded").
     this._macroContext = data.macroContext && typeof data.macroContext === 'object' && !Array.isArray(data.macroContext)
@@ -293,6 +301,9 @@ class WeeklyAnalysis {
   get errorMessage() { return this._errorMessage; }
   get instructionsHistoryRowKey() { return this._instructionsHistoryRowKey; }
   get frameworkHistoryRowKey() { return this._frameworkHistoryRowKey; }
+  get frameworkVersion() { return this._frameworkVersion; }
+  get frameworkSha256() { return this._frameworkSha256; }
+  get targetsFrameworkSha256() { return this._targetsFrameworkSha256; }
   get macroContext() { return this._macroContext; }
   get portfolioTotals() { return this._portfolioTotals; }
   get positionChanges() { return this._positionChanges; }
@@ -360,6 +371,9 @@ class WeeklyAnalysis {
       errorMessage: this._errorMessage,
       instructionsHistoryRowKey: this._instructionsHistoryRowKey,
       frameworkHistoryRowKey: this._frameworkHistoryRowKey,
+      frameworkVersion: this._frameworkVersion,
+      frameworkSha256: this._frameworkSha256,
+      targetsFrameworkSha256: this._targetsFrameworkSha256,
       macroContext: this._macroContext,
       portfolioTotals: this._portfolioTotals,
       positionChanges: this._positionChanges,

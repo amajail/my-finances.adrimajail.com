@@ -145,6 +145,8 @@ describe('InstructionsHistoryEntry', () => {
       changeNote: 'smoke test',
       source: 'edit',
       restoreOfRowKey: null,
+      frameworkVersion: null,
+      frameworkSha256: null,
     });
   });
 });
