@@ -1,5 +1,4 @@
 const SaveFramework = require('../../../../../src/application/use-cases/instructions/SaveFramework');
-const SaveInstructions = require('../../../../../src/application/use-cases/instructions/SaveInstructions');
 const GetFramework = require('../../../../../src/application/use-cases/instructions/GetFramework');
 const InstructionsHistoryEntry = require('../../../../../src/domain/entities/InstructionsHistoryEntry');
 const FD = require('../../../../../src/domain/services/FrameworkDocument');
@@ -129,32 +128,6 @@ describe('SaveFramework', () => {
     await new SaveFramework(s).execute({ content: doc() });
     const logged = JSON.stringify(spy.mock.calls);
     expect(logged).not.toMatch(/Placeholder prose|buckets/);
-  });
-});
-
-describe('SaveInstructions routing', () => {
-  it('routes documents with a targets block through SaveFramework', async () => {
-    const s = makeStores();
-    const saveFramework = new SaveFramework(s);
-    const uc = new SaveInstructions({ instructionsRepository: s.instructionsRepository, saveFramework });
-    const out = await uc.execute({ content: doc() });
-    expect(out).toEqual({ historyRowKey: '8000000000000-aaaa', timestamp: '2026-12-13T20:00:00.000Z', noop: false });
-    expect(s.writes).toEqual(['targets', 'instructions']);
-  });
-
-  it('rejects a plain-prose save once the active document is framework-managed', async () => {
-    const s = makeStores();
-    const saveFramework = new SaveFramework(s);
-    await saveFramework.execute({ content: doc() });
-    const uc = new SaveInstructions({ instructionsRepository: s.instructionsRepository, saveFramework });
-    await expect(uc.execute({ content: '# Just prose v9' })).rejects.toBeInstanceOf(ValidationError);
-  });
-
-  it('keeps the legacy path for unmanaged prose', async () => {
-    const s = makeStores({ active: { content: 'old', historyRowKey: 'h0', updatedAt: 't0' } });
-    const uc = new SaveInstructions({ instructionsRepository: s.instructionsRepository, saveFramework: new SaveFramework(s) });
-    await uc.execute({ content: 'new prose' });
-    expect(s.writes).toEqual(['instructions']);
   });
 });
 

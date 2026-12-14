@@ -3,9 +3,9 @@
 > **⚠️ Seed source only (since feature 005-editable-metaprompt).** This file is
 > NO LONGER loaded at analysis runtime. The AI system prompt is now the editable
 > "Instructions" document (settings row `analysis.instructionsV1`), used verbatim.
-> This template is retained solely as the input to
-> `scripts/seed-instructions-from-framework.js`, which renders it ⊕ the live
-> framework into the initial instructions version. `analysis.promptVersion` and
+> This template is kept as history only: the seed script that rendered it into
+> the first instructions version was removed once the framework document became
+> the single source (written only by `SaveFramework`). `analysis.promptVersion` and
 > per-version template files are retired (FR-019).
 >
 > **Version**: `weekly-rebalance-v1`. Stamped onto every `WeeklyAnalysis` row that uses this template. Edits to THIS FILE create a new version (`weekly-rebalance-v2.md`) — do not modify it once it has shipped a run.

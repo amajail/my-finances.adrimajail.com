@@ -6,7 +6,14 @@
 
 const UseCase = require('../UseCase');
 const logger = require('../../../shared/logging');
-const { ValidationError } = require('../../../shared/errors');
+const { ValidationError, ConflictError } = require('../../../shared/errors');
+
+/**
+ * Rows owned by the framework document. Only SaveFramework writes them, and it
+ * writes both together stamped with one version and hash; a direct write here
+ * would let the instructions and the targets drift apart.
+ */
+const FRAMEWORK_OWNED_KEYS = Object.freeze(['analysis.instructionsV1', 'analysis.allocationTargetsV1']);
 
 class UpdateSetting extends UseCase {
   /**
@@ -46,6 +53,13 @@ class UpdateSetting extends UseCase {
   async execute(input) {
     this.validateInput(input);
 
+    if (FRAMEWORK_OWNED_KEYS.includes(String(input.key).trim())) {
+      throw new ConflictError(
+        `${input.key} is owned by the framework document; save it with PUT /api/framework or the save_framework tool`,
+        { key: input.key }
+      );
+    }
+
     logger.debug('UpdateSetting: executing', { key: input.key });
 
     await this._settingsRepository.set(input.key, input.value);
@@ -59,3 +73,4 @@ class UpdateSetting extends UseCase {
 }
 
 module.exports = UpdateSetting;
+module.exports.FRAMEWORK_OWNED_KEYS = FRAMEWORK_OWNED_KEYS;

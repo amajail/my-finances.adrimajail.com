@@ -5,7 +5,7 @@
  * (the AI system prompt), recorded each time the document is saved through
  * the UI (including restores).
  *
- * Owned (created) by the SaveInstructions use-case; queried back via
+ * Owned (created) by the SaveFramework use-case; queried back via
  * IInstructionsRepository. The active document lives in `portfolioSettings`
  * (rowKey 'analysis.instructionsV1'); history rows live in
  * `portfolioInstructionsHistory`.

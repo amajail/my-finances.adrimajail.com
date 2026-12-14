@@ -9,6 +9,7 @@ const {
   NotFoundError,
   DomainError,
   InfrastructureError,
+  ConflictError,
 } = require('../shared/errors');
 
 // CORS headers are injected by the Azure Function App platform CORS config
@@ -72,6 +73,9 @@ function mapError(err, context) {
   }
   if (err instanceof NotFoundError) {
     return fail(404, err.message);
+  }
+  if (err instanceof ConflictError) {
+    return fail(409, err.message);
   }
   if (err instanceof DomainError) {
     return fail(422, err.message);

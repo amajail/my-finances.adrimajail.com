@@ -74,3 +74,24 @@ describe('UpdateSetting Use Case', () => {
     expect(mockRepository.set).toHaveBeenCalledWith('key3', true);
   });
 });
+
+describe('UpdateSetting: framework-owned rows are locked', () => {
+  const { ConflictError } = require('../../../../src/shared/errors');
+
+  it.each(['analysis.instructionsV1', 'analysis.allocationTargetsV1', ' analysis.allocationTargetsV1 '])(
+    'refuses %s with ConflictError and writes nothing',
+    async (key) => {
+      const repo = { set: jest.fn() };
+      const useCase = new UpdateSetting({ settingsRepository: repo });
+      await expect(useCase.execute({ key, value: '{}' })).rejects.toThrow(ConflictError);
+      expect(repo.set).not.toHaveBeenCalled();
+    }
+  );
+
+  it('still writes other analysis settings', async () => {
+    const repo = { set: jest.fn().mockResolvedValue(undefined) };
+    const useCase = new UpdateSetting({ settingsRepository: repo });
+    await useCase.execute({ key: 'analysis.model', value: 'MODEL' });
+    expect(repo.set).toHaveBeenCalledWith('analysis.model', 'MODEL');
+  });
+});

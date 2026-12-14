@@ -5,7 +5,6 @@
  */
 
 const GetActiveInstructions = require('./GetActiveInstructions');
-const SaveInstructions = require('./SaveInstructions');
 const ListInstructionsHistory = require('./ListInstructionsHistory');
 const GetInstructionsHistoryEntry = require('./GetInstructionsHistoryEntry');
 const RestoreInstructionsVersion = require('./RestoreInstructionsVersion');
@@ -15,7 +14,6 @@ const DiffFrameworkVersions = require('./DiffFrameworkVersions');
 
 module.exports = {
   GetActiveInstructions,
-  SaveInstructions,
   ListInstructionsHistory,
   GetInstructionsHistoryEntry,
   RestoreInstructionsVersion,

@@ -93,6 +93,7 @@ class GenerateWeeklyAnalysis extends UseCase {
     getCalendarEvents = null,
     clock = () => new Date(),
     toolSchema = TOOL_SCHEMA,
+    requireManagedFramework = false,
   }) {
     super();
     this._analysisRepository = analysisRepository;
@@ -111,6 +112,10 @@ class GenerateWeeklyAnalysis extends UseCase {
     this._getCalendarEvents = getCalendarEvents;
     this._clock = clock;
     this._toolSchema = toolSchema;
+    // When true (production wiring), a run refuses unmanaged instructions:
+    // the instructions must come from a SaveFramework save. Off by default so
+    // unit tests can drive the pipeline with plain prose fixtures.
+    this._requireManagedFramework = requireManagedFramework;
   }
 
   /**
@@ -383,6 +388,32 @@ class GenerateWeeklyAnalysis extends UseCase {
           instructionsHistoryRowKey,
           frameworkStamp,
           errorMessage: 'instructions not configured: save an active instructions document in the dashboard (Instructions) before running the analysis',
+        });
+      }
+
+      // 5a. Managed-framework guard. In production the instructions must carry
+      //     a framework stamp (written only by SaveFramework); a document without
+      //     one has bypassed validation, so refuse before the model call.
+      if (this._requireManagedFramework && !frameworkStamp.frameworkSha256) {
+        return await this._persistFailed({
+          targetDate,
+          startedAt,
+          model,
+          portfolioSnapshot,
+          administrativePositions,
+          earmarkedPositions,
+          duplications,
+          macroContext,
+          macroUsage,
+          portfolioTotals,
+          positionChanges,
+          macroChanges,
+          sustainedTriggers,
+          riesgoPaisBp,
+          riesgoPaisAsOf,
+          instructionsHistoryRowKey,
+          frameworkStamp,
+          errorMessage: 'framework not managed: the active instructions carry no framework stamp; save the framework with save_framework (or PUT /api/framework) before running the analysis',
         });
       }
 
