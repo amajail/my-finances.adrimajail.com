@@ -110,107 +110,18 @@ describe('GET /api/instructions', () => {
   });
 });
 
-describe('PUT /api/instructions', () => {
-  it('returns 200 + noop=false when a new save lands', async () => {
-    jest.spyOn(container, 'getSaveInstructions').mockReturnValue({
-      execute: jest.fn(async () => ({
-        historyRowKey: '8284032399876-a3f9',
-        timestamp: '2026-05-17T14:02:03.456Z',
-        noop: false,
-      })),
-    });
+describe('PUT /api/instructions (retired)', () => {
+  it('returns 409 and never reaches a write path', async () => {
+    const saveFramework = jest.spyOn(container, 'getSaveFramework');
 
     const res = await httpHandlers.updateInstructions.handler(
       makeRequest({ body: { content: 'new content', changeNote: 'bumped' } }),
       makeContext()
     );
 
-    expect(res.status).toBe(200);
-    expect(res.jsonBody).toEqual({
-      historyRowKey: '8284032399876-a3f9',
-      timestamp: '2026-05-17T14:02:03.456Z',
-      noop: false,
-    });
-  });
-
-  it('returns 200 + noop=true when content matches active (FR-011)', async () => {
-    jest.spyOn(container, 'getSaveInstructions').mockReturnValue({
-      execute: jest.fn(async () => ({
-        historyRowKey: '8284032399000-bb12',
-        timestamp: '2026-05-17T13:45:11.222Z',
-        noop: true,
-      })),
-    });
-
-    const res = await httpHandlers.updateInstructions.handler(
-      makeRequest({ body: { content: 'same as active' } }),
-      makeContext()
-    );
-
-    expect(res.status).toBe(200);
-    expect(res.jsonBody.noop).toBe(true);
-  });
-
-  it('returns 400 when content is empty (FR-004)', async () => {
-    const { ValidationError } = require('../../../src/shared/errors');
-    jest.spyOn(container, 'getSaveInstructions').mockReturnValue({
-      execute: jest.fn(async () => { throw new ValidationError('content is required'); }),
-    });
-
-    const res = await httpHandlers.updateInstructions.handler(
-      makeRequest({ body: { content: '' } }),
-      makeContext()
-    );
-
-    expect(res.status).toBe(400);
-    expect(res.jsonBody.error).toMatch(/content is required/);
-  });
-
-  it('returns 400 when content exceeds the 256 KB cap (FR-017)', async () => {
-    const { ValidationError } = require('../../../src/shared/errors');
-    jest.spyOn(container, 'getSaveInstructions').mockReturnValue({
-      execute: jest.fn(async () => {
-        throw new ValidationError('content exceeds maximum size of 262144 bytes (got 70000)');
-      }),
-    });
-
-    const res = await httpHandlers.updateInstructions.handler(
-      makeRequest({ body: { content: 'x'.repeat(70000) } }),
-      makeContext()
-    );
-
-    expect(res.status).toBe(400);
-    expect(res.jsonBody.error).toMatch(/exceeds maximum size of 262144 bytes/);
-  });
-
-  it('passes content + changeNote through to the use-case', async () => {
-    const exec = jest.fn(async () => ({
-      historyRowKey: 'x', timestamp: 't', noop: false,
-    }));
-    jest.spyOn(container, 'getSaveInstructions').mockReturnValue({ execute: exec });
-
-    await httpHandlers.updateInstructions.handler(
-      makeRequest({ body: { content: 'c', changeNote: 'n' } }),
-      makeContext()
-    );
-
-    expect(exec).toHaveBeenCalledWith({ content: 'c', changeNote: 'n' });
-  });
-
-  it('treats missing JSON body as empty (lets the use-case reject)', async () => {
-    const { ValidationError } = require('../../../src/shared/errors');
-    jest.spyOn(container, 'getSaveInstructions').mockReturnValue({
-      execute: jest.fn(async () => { throw new ValidationError('content is required'); }),
-    });
-
-    const req = {
-      params: {},
-      query: { get: () => null },
-      json: async () => { throw new Error('not json'); },
-    };
-    const res = await httpHandlers.updateInstructions.handler(req, makeContext());
-
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
+    expect(res.jsonBody.error).toMatch(/PUT \/api\/framework/);
+    expect(saveFramework).not.toHaveBeenCalled();
   });
 });
 

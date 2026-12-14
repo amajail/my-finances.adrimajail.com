@@ -12,7 +12,7 @@ const { doc, targets } = require('../../../../fixtures/frameworkDocument');
 const CONTENT = doc();
 const SHA = FD.hash(CONTENT);
 
-function build({ instructionsStamp = { frameworkVersion: '3.3.1', frameworkSha256: SHA }, targetsDoc } = {}) {
+function build({ instructionsStamp = { frameworkVersion: '3.3.1', frameworkSha256: SHA }, targetsDoc, requireManagedFramework = true } = {}) {
   const repository = {
     getLatest: jest.fn().mockResolvedValue([]),
     getByDate: jest.fn().mockResolvedValue(null),
@@ -44,6 +44,7 @@ function build({ instructionsStamp = { frameworkVersion: '3.3.1', frameworkSha25
       ),
     },
     clock: () => new Date('2026-12-18T21:00:00Z'),
+    requireManagedFramework,
   });
   return { useCase, repository, llmClient };
 }
@@ -86,11 +87,31 @@ describe('GenerateWeeklyAnalysis — framework stamp and sync guard', () => {
     expect(llmClient.submitAnalysis).not.toHaveBeenCalled();
   });
 
-  it('does not guard unmanaged (pre-framework) instructions', async () => {
+  it('fails before the model call when the instructions are not framework-managed', async () => {
     const { useCase, llmClient } = build({ instructionsStamp: {}, targetsDoc: targets() });
+    const a = await useCase.execute({ targetDate: '2026-12-18' });
+    expect(a.status).toBe('failed');
+    expect(a.errorMessage).toMatch(/^framework not managed/);
+    expect(llmClient.submitAnalysis).not.toHaveBeenCalled();
+  });
+
+  it('lets unmanaged instructions through only when the guard is switched off', async () => {
+    const { useCase, llmClient } = build({ instructionsStamp: {}, targetsDoc: targets(), requireManagedFramework: false });
     const a = await useCase.execute({ targetDate: '2026-12-18' });
     expect(a.status).toBe('completed');
     expect(llmClient.submitAnalysis).toHaveBeenCalledTimes(1);
     expect(a.frameworkVersion).toBeNull();
+  });
+});
+
+describe('container wiring', () => {
+  it('builds GenerateWeeklyAnalysis with the managed-framework guard on', () => {
+    const container = require('../../../../../src/application/di/container');
+    const spies = ['getAnalysisRepository', 'getLLMClient', 'getMacroContextProvider', 'getGetPortfolioSummary',
+      'getSettingsRepository', 'getInstructionsRepository', 'getAllocationTargetsRepository', 'getGetCalendarEvents']
+      .map((m) => jest.spyOn(container, m).mockReturnValue({}));
+    const uc = container.getGenerateWeeklyAnalysis();
+    expect(uc._requireManagedFramework).toBe(true);
+    spies.forEach((s) => s.mockRestore());
   });
 });

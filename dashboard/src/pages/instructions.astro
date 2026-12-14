@@ -2,24 +2,25 @@
 import Layout from '../layouts/Layout.astro';
 ---
 
-<Layout title="Instructions · my-finances" active="instructions">
+<Layout title="Framework · my-finances" active="instructions">
   <header class="mb-6">
-    <span class="eyebrow">Instructions</span>
+    <span class="eyebrow">Framework</span>
     <span class="accent-line"></span>
-    <h1 class="text-2xl font-bold">Edit the complete instructions used by the weekly analysis</h1>
+    <h1 class="text-2xl font-bold">The framework used by the weekly analysis</h1>
     <p class="text-xs text-[var(--color-muted)] mt-2">
-      Save to apply. The next weekly analysis run will use the saved content.
-      Every save is recorded in <span class="font-medium">History</span> below — restore from there if needed.
+      Read-only. The framework and its allocation targets are one document, changed only through
+      <code>save_framework</code> (MCP) or <code>PUT /api/framework</code>, which validate it and write both together.
+      Every version is kept in <span class="font-medium">History</span> below — diff or restore from there.
     </p>
   </header>
 
   <section id="guardrail-card" class="card p-4 mb-6">
     <details class="mb-3">
-      <summary class="cursor-pointer text-sm font-medium">How to edit these instructions (guide)</summary>
+      <summary class="cursor-pointer text-sm font-medium">How the framework is changed (guide)</summary>
       <pre id="editing-guide" class="whitespace-pre-wrap text-sm text-[var(--color-muted)] mt-2 font-sans"></pre>
     </details>
     <div class="text-xs uppercase tracking-wider text-[var(--color-muted)] mb-1">
-      Fixed guardrail preamble — read-only, always applied above your content
+      Fixed guardrail preamble — always applied above the framework
     </div>
     <pre id="preamble-block"
          aria-readonly="true"
@@ -27,50 +28,28 @@ import Layout from '../layouts/Layout.astro';
          style="max-height: 22vh; overflow:auto;"></pre>
   </section>
 
-  <section id="editor-card" class="card p-4 mb-6">
-    <div class="flex items-center justify-between mb-3">
-      <h2 class="font-semibold">Active instructions</h2>
+  <section id="active-card" class="card p-4 mb-6">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <div class="flex items-center gap-2">
+        <h2 class="font-semibold">Active framework</h2>
+        <span id="version-badge" class="px-2 py-0.5 rounded-full text-xs bg-[var(--color-surface-2)]">…</span>
+        <span id="sync-badge" class="px-2 py-0.5 rounded-full text-xs"></span>
+      </div>
       <div id="active-meta" class="text-xs text-[var(--color-muted)]">Loading…</div>
     </div>
 
-    <div class="tab-bar flex gap-1 mb-2" role="tablist" aria-label="Editor mode">
-      <button id="tab-edit" type="button" role="tab" aria-selected="true"
-              aria-controls="content-area" class="tab-btn tab-active">Edit</button>
-      <button id="tab-preview" type="button" role="tab" aria-selected="false"
-              aria-controls="preview-area" class="tab-btn">Preview</button>
+    <div class="tab-bar flex gap-1 mb-2" role="tablist" aria-label="View mode">
+      <button id="tab-rendered" type="button" role="tab" aria-selected="true"
+              aria-controls="rendered-area" class="tab-btn tab-active">Rendered</button>
+      <button id="tab-raw" type="button" role="tab" aria-selected="false"
+              aria-controls="raw-area" class="tab-btn">Markdown</button>
     </div>
-
-    <label class="block text-xs uppercase tracking-wider text-[var(--color-muted)] mb-1" for="content-area">Content (markdown)</label>
-    <textarea
-      id="content-area"
-      role="tabpanel"
-      aria-labelledby="tab-edit"
-      class="w-full border border-[var(--color-border)] rounded-md px-3 py-2 text-sm font-mono"
-      style="min-height: 50vh; resize: vertical;"
-      spellcheck="false"
-      disabled
-    ></textarea>
-    <div id="preview-area" role="tabpanel" aria-labelledby="tab-preview"
-         class="hidden w-full border border-[var(--color-border)] rounded-md px-3 py-2 text-sm overflow-auto prose prose-sm max-w-none"
-         style="min-height: 50vh;"></div>
-
-    <div class="flex flex-wrap items-end gap-3 mt-3">
-      <div class="grow">
-        <label class="block text-xs uppercase tracking-wider text-[var(--color-muted)] mb-1" for="change-note">Change note (optional)</label>
-        <input
-          id="change-note"
-          type="text"
-          maxlength="280"
-          placeholder="e.g. Bumped US-ETFs target to 25%"
-          class="w-full border border-[var(--color-border)] rounded-md px-3 py-1.5 text-sm"
-          disabled
-        />
-      </div>
-      <div class="text-xs text-[var(--color-muted)] whitespace-nowrap">
-        <span id="byte-counter">0</span> / <span id="byte-cap">262144</span> bytes
-      </div>
-      <button id="save-btn" class="row-action-btn" disabled>Save</button>
-    </div>
+    <div id="rendered-area" role="tabpanel" aria-labelledby="tab-rendered"
+         class="w-full border border-[var(--color-border)] rounded-md px-3 py-2 text-sm overflow-auto prose prose-sm max-w-none"
+         style="max-height: 70vh;"></div>
+    <pre id="raw-area" role="tabpanel" aria-labelledby="tab-raw" aria-readonly="true"
+         class="hidden m-0 w-full border border-[var(--color-border)] rounded-md px-3 py-2 text-xs font-mono overflow-auto whitespace-pre-wrap"
+         style="max-height: 70vh;"></pre>
 
     <div id="toast" class="text-xs mt-3" role="status" aria-live="polite"></div>
   </section>
@@ -100,32 +79,24 @@ import Layout from '../layouts/Layout.astro';
   const $ = (id) => document.getElementById(id);
 
   const ui = {
-    textarea: /** @type {HTMLTextAreaElement} */ ($('content-area')),
-    note: /** @type {HTMLInputElement} */ ($('change-note')),
-    saveBtn: /** @type {HTMLButtonElement} */ ($('save-btn')),
-    byteCounter: $('byte-counter'),
-    byteCap: $('byte-cap'),
+    rendered: $('rendered-area'),
+    raw: $('raw-area'),
+    versionBadge: $('version-badge'),
+    syncBadge: $('sync-badge'),
     activeMeta: $('active-meta'),
     toast: $('toast'),
     historyList: $('history-list'),
     historyEmpty: $('history-empty'),
     historyLoading: $('history-loading'),
     historyRefresh: $('history-refresh-btn'),
-    tabEdit: $('tab-edit'),
-    tabPreview: $('tab-preview'),
-    preview: $('preview-area'),
+    tabRendered: $('tab-rendered'),
+    tabRaw: $('tab-raw'),
   };
 
   const state = {
-    /** @type {string|null} */ lastSavedContent: null,
-    /** @type {number} */ maxBytes: 262144,
     /** @type {Map<string, string>} cached full content per rowKey */ contentCache: new Map(),
-    /** @type {'edit'|'preview'} */ mode: 'edit',
+    /** @type {string|null} */ activeRowKey: null,
   };
-
-  function byteLength(s) {
-    return new TextEncoder().encode(s ?? '').byteLength;
-  }
 
   function setToast(text, kind = 'info') {
     if (!text) {
@@ -138,101 +109,58 @@ import Layout from '../layouts/Layout.astro';
     ui.toast.textContent = text;
   }
 
-  function renderPreview() {
-    const src = ui.textarea.value;
-    if (!src.trim()) {
-      ui.preview.innerHTML = '<p class="text-xs text-[var(--color-muted)] italic">Nothing to preview yet</p>';
-      return;
-    }
-    ui.preview.innerHTML = DOMPurify.sanitize(marked.parse(src, { gfm: true, breaks: false }));
-  }
-
   function setMode(mode) {
-    state.mode = mode;
-    const editing = mode === 'edit';
-    ui.textarea.classList.toggle('hidden', !editing);
-    ui.preview.classList.toggle('hidden', editing);
-    ui.tabEdit.setAttribute('aria-selected', String(editing));
-    ui.tabPreview.setAttribute('aria-selected', String(!editing));
-    ui.tabEdit.classList.toggle('tab-active', editing);
-    ui.tabPreview.classList.toggle('tab-active', !editing);
-    if (editing) ui.textarea.focus();
-    else renderPreview();
+    const rendered = mode === 'rendered';
+    ui.rendered.classList.toggle('hidden', !rendered);
+    ui.raw.classList.toggle('hidden', rendered);
+    ui.tabRendered.setAttribute('aria-selected', String(rendered));
+    ui.tabRaw.setAttribute('aria-selected', String(!rendered));
+    ui.tabRendered.classList.toggle('tab-active', rendered);
+    ui.tabRaw.classList.toggle('tab-active', !rendered);
   }
 
-  function recomputeSaveState() {
-    const bytes = byteLength(ui.textarea.value);
-    ui.byteCounter.textContent = bytes.toLocaleString();
-    const over = bytes > state.maxBytes;
-    const empty = ui.textarea.value.trim().length === 0;
-    const unchanged = state.lastSavedContent !== null && ui.textarea.value === state.lastSavedContent;
-
-    ui.byteCounter.style.color = over ? 'var(--color-negative, #c00)' : '';
-    ui.saveBtn.disabled = over || empty || unchanged;
-    if (over) {
-      setToast(`Content exceeds maximum size (${state.maxBytes.toLocaleString()} bytes).`, 'error');
-    } else if (ui.toast.textContent && ui.toast.textContent.includes('exceeds maximum size')) {
-      setToast('');
-    }
+  async function loadGuide() {
+    // Preamble + guide still come from the instructions read endpoint.
+    const data = await attempt(() => api('/instructions'), () => {});
+    if (data === undefined) return;
+    const preEl = document.getElementById('preamble-block');
+    if (preEl) preEl.textContent = data.preamble || '(no preamble configured)';
+    const guideEl = document.getElementById('editing-guide');
+    if (guideEl) guideEl.textContent = data.editingGuide || '';
   }
 
   async function loadActive() {
-    const data = await attempt(() => api('/instructions'), (err) => {
+    const data = await attempt(() => api('/framework'), (err) => {
       if (err?.status === 404) {
         ui.activeMeta.textContent = 'Not configured';
-        ui.textarea.disabled = false;
-        ui.note.disabled = false;
-        state.lastSavedContent = '';
-        setToast('No instructions configured yet. Save below to create the first version.', 'info');
-        recomputeSaveState();
+        setToast('No framework saved yet. Save one with save_framework.', 'info');
         return;
       }
       setToast(`Failed to load: ${err?.message || err}`, 'error');
     });
     if (data === undefined) return;
-    state.maxBytes = data.maxBytes || state.maxBytes;
-    ui.byteCap.textContent = state.maxBytes.toLocaleString();
-    // Feature 010 (FR-017): show the fixed preamble (read-only) + editing
-    // guide. textContent keeps them inert — the owner can read but not edit.
-    const preEl = document.getElementById('preamble-block');
-    if (preEl) preEl.textContent = data.preamble || '(no preamble configured)';
-    const guideEl = document.getElementById('editing-guide');
-    if (guideEl) guideEl.textContent = data.editingGuide || '';
-    ui.textarea.value = data.content || '';
-    ui.textarea.disabled = false;
-    ui.note.disabled = false;
-    state.lastSavedContent = ui.textarea.value;
-    ui.activeMeta.textContent = data.historyRowKey
-      ? `Last saved: ${fmtTimestamp(data.updatedAt)}`
-      : 'Last saved: (seeded — no history row)';
-    recomputeSaveState();
-  }
-
-  async function save() {
-    ui.saveBtn.disabled = true;
-    setToast('Saving…');
-    const result = await attempt(
-      () => api('/instructions', {
-        method: 'PUT',
-        body: {
-          content: ui.textarea.value,
-          changeNote: ui.note.value.trim() || null,
-        },
-      }),
-      (err) => setToast(`Save failed: ${err?.message || err}`, 'error'),
-    );
-    if (result !== undefined) {
-      if (result.noop) {
-        setToast('No changes to save (content matches active version).', 'info');
-      } else {
-        setToast(`Saved at ${fmtTimestamp(result.timestamp)}.`, 'success');
-        state.lastSavedContent = ui.textarea.value;
-        ui.note.value = '';
-        ui.activeMeta.textContent = `Last saved: ${fmtTimestamp(result.timestamp)}`;
-        // History will load in US2 (Phase 4).
-      }
+    const content = data.content || '';
+    state.activeRowKey = data.historyRowKey || null;
+    ui.raw.textContent = content;
+    ui.rendered.innerHTML = content.trim()
+      ? DOMPurify.sanitize(marked.parse(content, { gfm: true, breaks: false }))
+      : '<p class="text-xs text-[var(--color-muted)] italic">Empty document</p>';
+    ui.versionBadge.textContent = data.version ? `v${data.version}` : 'no version';
+    ui.versionBadge.title = data.sha256 ? `sha256 ${data.sha256}` : '';
+    if (!data.managed) {
+      ui.syncBadge.textContent = 'not managed';
+      ui.syncBadge.className = 'px-2 py-0.5 rounded-full text-xs pos-negative';
+      ui.syncBadge.title = 'Saved before the single-source framework; weekly runs refuse it until it is re-saved with save_framework.';
+    } else if (data.inSync) {
+      ui.syncBadge.textContent = 'targets in sync';
+      ui.syncBadge.className = 'px-2 py-0.5 rounded-full text-xs pos-positive';
+      ui.syncBadge.title = '';
+    } else {
+      ui.syncBadge.textContent = 'targets out of sync';
+      ui.syncBadge.className = 'px-2 py-0.5 rounded-full text-xs pos-negative';
+      ui.syncBadge.title = 'Weekly runs stop before the model call until the framework is re-saved.';
     }
-    recomputeSaveState();
+    ui.activeMeta.textContent = `${data.sha256 ? data.sha256.slice(0, 12) + ' · ' : ''}saved ${fmtTimestamp(data.updatedAt)}`;
   }
 
   function renderHistoryRow(entry) {
@@ -244,7 +172,7 @@ import Layout from '../layouts/Layout.astro';
     header.className = 'flex items-center justify-between gap-3 cursor-pointer';
     header.innerHTML = `
       <div class="min-w-0">
-        <div class="text-sm font-medium">${fmtTimestamp(entry.timestamp)}</div>
+        <div class="text-sm font-medium">${entry.frameworkVersion ? `v${escapeHtml(entry.frameworkVersion)} · ` : ''}${fmtTimestamp(entry.timestamp)}</div>
         <div class="text-xs text-[var(--color-muted)] truncate">
           ${entry.changeNote ? escapeHtml(entry.changeNote) : '<span class="italic">no note</span>'}
         </div>
@@ -260,8 +188,12 @@ import Layout from '../layouts/Layout.astro';
     body.className = 'hidden mt-3 border border-[var(--color-border)] rounded-md';
     body.innerHTML = `
       <div class="px-3 py-2 text-xs text-[var(--color-muted)] border-b border-[var(--color-border)] flex items-center justify-between gap-2">
-        <span>Read-only view of this version's content</span>
-        <button class="entry-restore-btn row-action-btn text-xs">Restore</button>
+        <span>Read-only view of this version</span>
+        <span class="flex gap-2">
+          <button class="entry-view-btn row-action-btn text-xs">Content</button>
+          <button class="entry-diff-btn row-action-btn text-xs">Diff vs active</button>
+          <button class="entry-restore-btn row-action-btn text-xs">Restore</button>
+        </span>
       </div>
       <pre class="m-0 px-3 py-2 text-xs overflow-x-auto whitespace-pre-wrap"><code class="entry-content">Loading…</code></pre>
     `;
@@ -269,6 +201,23 @@ import Layout from '../layouts/Layout.astro';
     body.querySelector('.entry-restore-btn').addEventListener('click', async (ev) => {
       ev.stopPropagation();
       await restoreEntry(entry);
+    });
+    body.querySelector('.entry-view-btn').addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      await showContent(entry, body.querySelector('.entry-content'));
+    });
+    body.querySelector('.entry-diff-btn').addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      const codeEl = body.querySelector('.entry-content');
+      codeEl.textContent = 'Loading diff…';
+      const data = await attempt(
+        () => api(`/framework/diff?from=${encodeURIComponent(entry.rowKey)}&to=active`),
+        (err) => { codeEl.textContent = `Failed to load diff: ${err?.message || err}`; },
+      );
+      if (data === undefined) return;
+      codeEl.textContent = data.added || data.removed
+        ? `+${data.added} / -${data.removed} lines (v${data.from.version ?? '?'} → active v${data.to.version ?? '?'})\n\n${data.unified}`
+        : 'Identical to the active version.';
     });
 
     header.addEventListener('click', async () => {
@@ -280,22 +229,26 @@ import Layout from '../layouts/Layout.astro';
       }
       body.classList.remove('hidden');
       header.querySelector('.toggle-caret').textContent = '▾';
-      const codeEl = body.querySelector('.entry-content');
-      const content = await attempt(async () => {
-        const cached = state.contentCache.get(entry.rowKey);
-        if (cached !== undefined) return cached;
-        const data = await api(`/instructions/history/${encodeURIComponent(entry.rowKey)}`);
-        const fetched = data.content || '';
-        state.contentCache.set(entry.rowKey, fetched);
-        return fetched;
-      }, (err) => { codeEl.textContent = `Failed to load: ${err?.message || err}`; });
-      if (content === undefined) return;
-      codeEl.textContent = content;
+      await showContent(entry, body.querySelector('.entry-content'));
     });
 
     li.appendChild(header);
     li.appendChild(body);
     return li;
+  }
+
+  async function showContent(entry, codeEl) {
+    codeEl.textContent = 'Loading…';
+    const content = await attempt(async () => {
+      const cached = state.contentCache.get(entry.rowKey);
+      if (cached !== undefined) return cached;
+      const data = await api(`/instructions/history/${encodeURIComponent(entry.rowKey)}`);
+      const fetched = data.content || '';
+      state.contentCache.set(entry.rowKey, fetched);
+      return fetched;
+    }, (err) => { codeEl.textContent = `Failed to load: ${err?.message || err}`; });
+    if (content === undefined) return;
+    codeEl.textContent = content;
   }
 
   function shortKey(k) {
@@ -304,9 +257,9 @@ import Layout from '../layouts/Layout.astro';
 
   async function restoreEntry(entry) {
     const ok = window.confirm(
-      `Restore instructions to the version saved on ${fmtTimestamp(entry.timestamp)}?\n\n` +
-      `A new history entry will be created (the current active version stays in history). ` +
-      `This cannot be undone via the UI.`
+      `Restore the framework${entry.frameworkVersion ? ` v${entry.frameworkVersion}` : ''} saved on ${fmtTimestamp(entry.timestamp)}?\n\n` +
+      `It is re-validated and the instructions and allocation targets are rewritten together. ` +
+      `A new history entry is created; the current version stays in history.`
     );
     if (!ok) return;
 
@@ -365,19 +318,14 @@ import Layout from '../layouts/Layout.astro';
     return String(s).replace(/(["\\])/g, '\\$1');
   }
 
-  ui.textarea.addEventListener('input', recomputeSaveState);
-  ui.saveBtn.addEventListener('click', async () => {
-    await save();
-    state.contentCache.clear();
-    await loadHistory();
-  });
   ui.historyRefresh.addEventListener('click', () => {
     state.contentCache.clear();
     loadHistory();
   });
-  ui.tabEdit.addEventListener('click', () => setMode('edit'));
-  ui.tabPreview.addEventListener('click', () => setMode('preview'));
+  ui.tabRendered.addEventListener('click', () => setMode('rendered'));
+  ui.tabRaw.addEventListener('click', () => setMode('raw'));
 
+  loadGuide();
   loadActive();
   loadHistory();
 </script>

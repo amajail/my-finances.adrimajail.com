@@ -36,7 +36,6 @@ const { ListAuditEntries } = require('./audit');
 // Instructions use cases (feature 005)
 const {
   GetActiveInstructions,
-  SaveInstructions,
   ListInstructionsHistory,
   GetInstructionsHistoryEntry,
   RestoreInstructionsVersion,
@@ -66,7 +65,6 @@ module.exports = {
   GetMacroSeries,
   GetPerformanceSeries,
   GetActiveInstructions,
-  SaveInstructions,
   ListInstructionsHistory,
   GetInstructionsHistoryEntry,
   RestoreInstructionsVersion,

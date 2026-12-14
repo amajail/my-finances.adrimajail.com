@@ -1,11 +1,13 @@
 # Editing the analysis instructions — a short guide
 
-Your saved text below the guardrail preamble is the **owner-maintained body** of
-the analysis system prompt. The effective prompt the model receives is:
+The framework document is the **owner-maintained body** of the analysis system
+prompt. The effective prompt the model receives is:
 
 > **fixed guardrail preamble** ⊕ **your body**
 
-You can edit the body freely; you cannot edit or remove the preamble.
+The dashboard shows it read-only. Change it with the `save_framework` MCP tool
+(a dry run unless confirmed) or `PUT /api/framework`; you cannot edit or remove
+the preamble.
 
 ## What your body controls
 
@@ -52,7 +54,7 @@ targets ever disagree, the run stops before the model call.
   tables automatically, so you can remove prose sections that just restated
   weights, drift, or cap call-outs.
 - Every save is versioned in History — if an edit makes runs worse, restore the
-  previous version.
+  previous version (dashboard Restore, or `restore_framework_version`).
 
 ## Saving tokens (cost levers you control)
 

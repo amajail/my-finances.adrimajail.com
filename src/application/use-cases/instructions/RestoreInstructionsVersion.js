@@ -2,7 +2,7 @@
  * RestoreInstructionsVersion Use Case
  *
  * Promotes a past history entry's content to the new active instructions
- * document by delegating to SaveInstructions with source='restore' and a
+ * document by delegating to SaveFramework with source='restore' and a
  * restoreOfRowKey pointing at the original entry. Append-only — the original
  * entry is never mutated.
  *
@@ -19,12 +19,12 @@ class RestoreInstructionsVersion extends UseCase {
   /**
    * @param {Object} deps
    * @param {IInstructionsRepository} deps.instructionsRepository
-   * @param {SaveInstructions} deps.saveInstructions - Shared SaveInstructions instance.
+   * @param {SaveFramework} deps.saveFramework - The single validated framework write path.
    */
-  constructor({ instructionsRepository, saveInstructions }) {
+  constructor({ instructionsRepository, saveFramework }) {
     super();
     this._instructionsRepository = instructionsRepository;
-    this._saveInstructions = saveInstructions;
+    this._saveFramework = saveFramework;
   }
 
   /**
@@ -61,11 +61,14 @@ class RestoreInstructionsVersion extends UseCase {
       ? String(changeNote).trim()
       : `Restored from ${target.timestamp}`;
 
-    const saveResult = await this._saveInstructions.execute({
+    // Restores take the same validated write path as every save: the
+    // instructions and the targets row are rewritten together, or not at all.
+    const saveResult = await this._saveFramework.execute({
       content: target.content,
       changeNote: effectiveNote,
       source: 'restore',
       restoreOfRowKey: rowKey,
+      _audit: { source: 'api' },
     });
 
     return {

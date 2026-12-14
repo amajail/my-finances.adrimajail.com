@@ -2,7 +2,7 @@
  * Instructions HTTP endpoints (feature 005-editable-metaprompt).
  *
  *   GET    /api/instructions
- *   PUT    /api/instructions
+ *   PUT    /api/instructions                      (retired: always 409)
  *   GET    /api/instructions/history
  *   GET    /api/instructions/history/{rowKey}
  *   POST   /api/instructions/history/{rowKey}/restore
@@ -15,6 +15,7 @@
 const { app } = require('@azure/functions');
 const container = require('../application/di/container');
 const { ok, mapError } = require('./_shared');
+const { ConflictError } = require('../shared/errors');
 
 /**
  * GET /api/instructions — return the active instructions document.
@@ -35,26 +36,19 @@ app.http('getInstructions', {
 });
 
 /**
- * PUT /api/instructions — save a new active instructions document.
- * Body: { content: string, changeNote?: string }
+ * PUT /api/instructions — retired. The instructions document is the framework
+ * document, and its only write path is SaveFramework (PUT /api/framework or the
+ * save_framework MCP tool), which also writes the allocation targets with the
+ * same version and hash. Always answers 409 and writes nothing.
  */
 app.http('updateInstructions', {
   methods: ['PUT'],
   authLevel: 'function',
   route: 'instructions',
-  handler: async (request, context) => {
-    try {
-      const body = await request.json().catch(() => ({}));
-      const useCase = container.getSaveInstructions();
-      const result = await useCase.execute({
-        content: body?.content,
-        changeNote: body?.changeNote ?? null,
-      });
-      return ok(result);
-    } catch (err) {
-      return mapError(err, context);
-    }
-  },
+  handler: async (request, context) => mapError(
+    new ConflictError('instructions are managed by the framework document; save with PUT /api/framework or the save_framework tool'),
+    context
+  ),
 });
 
 /**

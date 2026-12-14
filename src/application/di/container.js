@@ -53,7 +53,6 @@ const {
   GetMacroSeries,
   GetPerformanceSeries,
   GetActiveInstructions,
-  SaveInstructions,
   ListInstructionsHistory,
   GetInstructionsHistoryEntry,
   RestoreInstructionsVersion,
@@ -480,7 +479,10 @@ class Container {
       // drift/cap sections.
       allocationTargetsRepository: this.getAllocationTargetsRepository(),
       // Feature 017: optional upcoming-events (maturities/dividends) block.
-      getCalendarEvents: this.getGetCalendarEvents()
+      getCalendarEvents: this.getGetCalendarEvents(),
+      // The framework guard is always on in production: instructions must be
+      // framework-managed and in sync with the targets row.
+      requireManagedFramework: true
     });
   }
 
@@ -563,17 +565,6 @@ class Container {
   }
 
   /**
-   * Get SaveInstructions use case (feature 005).
-   * @returns {SaveInstructions}
-   */
-  getSaveInstructions() {
-    return new SaveInstructions({
-      instructionsRepository: this.getInstructionsRepository(),
-      saveFramework: this.getSaveFramework()
-    });
-  }
-
-  /**
    * Get SaveFramework use case — the single validated write path for the
    * framework document and its derived allocation targets.
    * @returns {SaveFramework}
@@ -632,7 +623,7 @@ class Container {
   getRestoreInstructionsVersion() {
     return new RestoreInstructionsVersion({
       instructionsRepository: this.getInstructionsRepository(),
-      saveInstructions: this.getSaveInstructions()
+      saveFramework: this.getSaveFramework()
     });
   }
 
