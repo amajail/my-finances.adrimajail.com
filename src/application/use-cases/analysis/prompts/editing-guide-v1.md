@@ -67,7 +67,7 @@ biggest levers are yours:
   avoid asking for long, multi-section narratives. Shorter instructions → cheaper
   runs, every week.
 - **Choose the model.** The `analysis.model` setting controls which model runs.
-  A cheaper tier (for example `claude-sonnet-4-6`) costs roughly 5× less for both
+  A cheaper tier (for example `claude-sonnet-5-5`) costs roughly 2× less for both
   input and output, at the cost of some reasoning quality — reasonable on quiet
   weeks, while keeping the top tier for rebalance weeks. The default stays the
   high-quality model; switching is a settings change, no code required.

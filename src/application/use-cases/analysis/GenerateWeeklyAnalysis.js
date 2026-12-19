@@ -57,7 +57,7 @@ const TOOL_SCHEMA = require('./submit-analysis-tool.json');
 const INSTRUCTIONS_PROMPT_VERSION = 'editable-instructions-v1+guardrail-v2';
 
 const DEFAULTS = {
-  model: 'claude-opus-5',
+  model: 'claude-opus-5-5',
   maxInputTokens: 80000,
   maxOutputTokens: 8000,
   // Feature 019: comma-separated broker ids holding earmarked (non-investable)

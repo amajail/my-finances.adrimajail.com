@@ -27,6 +27,7 @@ const logger = require('../../shared/logging');
  * the input rate and cache reads at 0.1x (see CACHE_WRITE_MULT / CACHE_READ_MULT).
  */
 const MODEL_RATES = {
+  'claude-fable-5-2': { input: 8, output: 40 },
   'claude-fable-5-1': { input: 10, output: 50 },
   'claude-fable-5': { input: 10, output: 50 },
   'claude-opus-5-5': { input: 4, output: 20 },
@@ -45,6 +46,22 @@ const MODEL_RATES = {
 // Fallback for model ids not in the table: current Opus-tier pricing (the
 // likeliest unknown id is a newer Opus/default-tier model, not a legacy one).
 const DEFAULT_RATES = { input: 5, output: 25 };
+
+// Models that reject a forced tool_choice ({type:'tool'} / {type:'any'}) with
+// a 400. On these the structured tool is offered with tool_choice 'auto' plus
+// an explicit instruction to call it; a reply without the tool call is caught
+// by the existing "no tool_use block" check and retried once.
+const NO_FORCED_TOOL_CHOICE = new Set([
+  'claude-opus-5-5',
+  'claude-sonnet-5-5',
+  'claude-fable-5-1',
+  'claude-fable-5-2',
+]);
+
+// Models whose default effort is below 'high' (Opus 5.5 defaults to
+// 'medium'). The weekly analysis pins 'high' on these so moving off Opus 5
+// (default 'high') keeps the same reasoning depth.
+const EFFORT_DEFAULT_BELOW_HIGH = new Set(['claude-opus-5-5', 'claude-haiku-5-5']);
 
 const CACHE_WRITE_MULT = 1.25;
 const CACHE_READ_MULT = 0.1;
@@ -108,6 +125,22 @@ class AnthropicLLMClient extends ILLMClient {
     const Anthropic = require('@anthropic-ai/sdk');
     this._sdkClient = new Anthropic({ apiKey: this._apiKey });
     return this._sdkClient;
+  }
+
+  /**
+   * tool_choice + user content for a single-structured-tool call. Forced where
+   * the model allows it; otherwise 'auto' with a trailing instruction naming
+   * the tool (forced tool_choice is a 400 on the NO_FORCED_TOOL_CHOICE models).
+   * @private
+   */
+  _structuredToolRequest(model, toolName, userMessage) {
+    if (!NO_FORCED_TOOL_CHOICE.has(model)) {
+      return { tool_choice: { type: 'tool', name: toolName }, content: userMessage };
+    }
+    return {
+      tool_choice: { type: 'auto' },
+      content: `${userMessage}\n\nRespond only by calling the "${toolName}" tool once with the complete result.`,
+    };
   }
 
   /**
@@ -183,6 +216,7 @@ class AnthropicLLMClient extends ILLMClient {
   async _submitOnce({ systemPrompt, userMessage, toolSchema, model, maxOutputTokens }) {
     const client = this._client();
     const toolName = toolSchema.name || 'submit_analysis';
+    const toolReq = this._structuredToolRequest(model, toolName, userMessage);
 
     let response;
     try {
@@ -205,9 +239,10 @@ class AnthropicLLMClient extends ILLMClient {
             input_schema: toolSchema.input_schema,
           },
         ],
-        tool_choice: { type: 'tool', name: toolName },
+        tool_choice: toolReq.tool_choice,
+        ...(EFFORT_DEFAULT_BELOW_HIGH.has(model) ? { output_config: { effort: 'high' } } : {}),
         messages: [
-          { role: 'user', content: userMessage },
+          { role: 'user', content: toolReq.content },
         ],
       });
     } catch (err) {
@@ -347,6 +382,7 @@ class AnthropicLLMClient extends ILLMClient {
 
     const client = this._client();
     const toolName = toolSchema.name || 'submit_classification';
+    const toolReq = this._structuredToolRequest(model, toolName, userMessage);
 
     let response;
     try {
@@ -361,8 +397,8 @@ class AnthropicLLMClient extends ILLMClient {
             input_schema: toolSchema.input_schema,
           },
         ],
-        tool_choice: { type: 'tool', name: toolName },
-        messages: [{ role: 'user', content: userMessage }],
+        tool_choice: toolReq.tool_choice,
+        messages: [{ role: 'user', content: toolReq.content }],
       });
     } catch (err) {
       const sanitized = LLMLogSanitizer.sanitizeError(err);

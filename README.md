@@ -15,7 +15,7 @@ multiple brokers.
   hatch, protected by the Function App key.
 - **Weekly rebalance analysis**: Friday 17:00 ET timer fires
   `GenerateWeeklyAnalysis`, which asks Claude (Anthropic SDK, default
-  `claude-opus-4-7`, configurable via `portfolioSettings`) for a written
+  `claude-opus-5-5`, configurable via `portfolioSettings`) for a written
   strategic analysis + structured buy/sell orders. Inputs: current portfolio,
   prior week's analysis, a macro context panel (riesgo país among nine
   indicators, via `api.argentinadatos.com` and friends), and the owner's
