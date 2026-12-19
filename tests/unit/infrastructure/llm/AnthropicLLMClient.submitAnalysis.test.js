@@ -172,3 +172,35 @@ describe('AnthropicLLMClient.submitAnalysis (structured amendments parser)', () 
     await expect(client.submitAnalysis(baseInput())).rejects.toThrow('evidence: required');
   });
 });
+
+describe('AnthropicLLMClient.submitAnalysis (claude-opus-5-5 request shape)', () => {
+  it('uses tool_choice auto with a tool instruction and pins effort high', async () => {
+    const { client, create } = clientWith(validResponse());
+    await client.submitAnalysis({ ...baseInput(), model: 'claude-opus-5-5' });
+
+    const req = create.mock.calls[0][0];
+    expect(req.tool_choice).toEqual({ type: 'auto' });
+    expect(req.output_config).toEqual({ effort: 'high' });
+    expect(req.messages[0].content).toContain('Here is the portfolio.');
+    expect(req.messages[0].content).toContain('"submit_analysis" tool');
+  });
+
+  it('keeps the forced tool_choice and no output_config on older models', async () => {
+    const { client, create } = clientWith(validResponse());
+    await client.submitAnalysis(baseInput());
+
+    const req = create.mock.calls[0][0];
+    expect(req.tool_choice).toEqual({ type: 'tool', name: 'submit_analysis' });
+    expect(req.output_config).toBeUndefined();
+    expect(req.messages[0].content).toBe('Here is the portfolio.');
+  });
+
+  it('a text-only reply (no tool call) is retried once with feedback', async () => {
+    const textOnly = response({ content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'Here is my analysis…' }], stopReason: 'end_turn' });
+    const { client, create } = clientWith(textOnly, validResponse());
+    const result = await client.submitAnalysis({ ...baseInput(), model: 'claude-opus-5-5' });
+
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(result.markdownBody).toBe(longBody);
+  });
+});

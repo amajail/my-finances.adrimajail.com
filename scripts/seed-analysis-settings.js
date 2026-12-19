@@ -24,7 +24,7 @@ const BASE = process.env.API_BASE || 'http://localhost:7071/api';
 const FN_KEY = process.env.FN_KEY || null;
 
 const SETTINGS = [
-  { key: 'analysis.model', value: 'claude-opus-4-7' },
+  { key: 'analysis.model', value: 'claude-opus-5-5' },
   { key: 'analysis.promptVersion', value: 'weekly-rebalance-v1' },
   { key: 'analysis.maxInputTokens', value: '80000' },
   { key: 'analysis.maxOutputTokens', value: '8000' },
